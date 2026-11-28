@@ -190,7 +190,7 @@ python3 publish.py status       # 出したものの一覧
 | 3 アプリの画面 | 「記録すると、地図が色づく。」。1.3.0 のストア用スクショの素の画面（`~/goshuin-work/store-next/raw/`。保存直後とあゆみの日本地図。最近の参拝の欄は切る）。「画面はアプリの見本です（数字は見本）」と書く |
 | 4 案内         | 「御朱印は、写真1枚で記録。」・プロフィールのリンクから・App Store・無料・広告なし                                                                                                                       |
 
-- 作る道具は `~/goshuin-work/ig-325/samples-1128/compose_samples.py`（pyenv の `python3`）。寺社を変えるときは、御朱印の写真・切り出す範囲・地の色・見出し・見どころの 3 つ（`POINTS`）・出典の行を書き換える。できた 4 枚は `drafts/` に写して、`posts.json` に `kind: "carousel"` で足す
+- 作る道具は `~/goshuin-work/ig-325/samples-1128/compose_samples.py`（pyenv の `python3`）。寺社を変えるときは、御朱印の写真・切り出す範囲・地の色・見出し・見どころの 3 つ（`POINTS`）・出典の行を書き換える。できた 4 枚は `drafts/` に写して、`posts.json` に `kind: "carousel"` で足す（`kind` は `publish.py` が扱う `image`・`carousel`（2〜10 枚）・`reel`（動画 1 本）の 3 つと、まだ作っていない印の `pending`）
 - 見出しに、公式に無い名前（御朱印の絵の鳥や花の種類など）を書かない。本文の形は寺社の投稿と同じ（上の「本文の形」）。同じ寺社の何回目かは 1 行目に「（〇回目のご紹介）」と書く
 - オーナーが形と題材を選んだもの（寺社のカルーセル）は、寺社の投稿と同じく `ready` を付けずに足してよい
 
@@ -198,7 +198,7 @@ python3 publish.py status       # 出したものの一覧
 
 - 作る道具は `~/goshuin-work/ig-325/reel2/`: `reel.html`（場面と動き。`render(t)` で t ミリ秒の 1 コマ）→ `node render.mjs`（ヘッドレスの Chromium で 30fps のコマを撮る。画面には出ない）→ `python3 make_audio.py`（自前で合成した音。権利の心配が無い）→ `./export.sh`（書き出し）。`node render.mjs 500 4200` のように時刻を渡すと、その時刻の静止画だけを `stills/` に撮る
 - 地図の色づきは、アプリと同じ県の形（`reel/map.json`）と塗りの色（`colors.prefectureFill`）の動きで作る。県の数は見本。アプリの画面はストア用スクショの素の画面。御朱印はオーナーの記録の写真で、もう投稿した寺社のものだけ。ほかの利用者の記録・メールアドレスは写さない
-- 書き出しは Instagram の Graph API の「Reel Specifications」に合わせる: MP4・**moov を先頭**（`-movflags +faststart`）・**編集リスト無し**（`-use_editlist 0`）・H.264 High・プログレッシブ・closed GOP・4:2:0（`yuv420p`。JPEG のコマは full range なので tv に変える）・23〜60fps（30fps）・横 1920 以下（1080×1920）・映像 25Mbps 以下（約 5.5Mbps）・**AAC 48kHz ステレオ 128kbps**・3 秒〜15 分（23 秒）・300MB 以下
+- 書き出しは Instagram の Graph API の「Reel Specifications」（https://developers.facebook.com/docs/instagram-platform/instagram-graph-api/reference/ig-user/media の `#reels-specs`。2026-11-28 に読んだ）に合わせる: MP4・**moov を先頭**（`-movflags +faststart`）・**編集リスト無し**（`-use_editlist 0`）・H.264 High・プログレッシブ・closed GOP・4:2:0（`yuv420p`。JPEG のコマは full range なので tv に変える）・23〜60fps（30fps）・横 1920 以下（1080×1920）・映像 25Mbps 以下（約 5.5Mbps）・**AAC 48kHz ステレオ 128kbps**・3 秒〜15 分（23 秒）・300MB 以下
 - `2-reel` が 3 回断られた（`media_publish` で `code -1 / 2207085`。この番号は公式のエラーの一覧に無い）ときの動画は、編集リストがあり、音が 2kbps（無音を足しただけ）で、上の仕様から外れていた。箱（コンテナ）は `FINISHED` まで進んでいたので、断られるのは公開のところ。`54-reel-intro` は仕様に合わせ、`publish.py dry` で箱が `FINISHED` になるのを 11/28 に確かめた。公開できるかは出すまで分からない。断られたら、`publish.py` が 2 日後に回す。続けて断られたら、オーナーに Instagram のアプリから手で出してもらう
 
 ### 足したあと
