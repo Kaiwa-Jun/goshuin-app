@@ -11,7 +11,7 @@
 | もの                       | どこ                                                                        | 中身                                                                                                                                         |
 | -------------------------- | --------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
 | iOS アプリ「御朱印さんぽ」 | App Store（アプリ ID 6797201465）https://apps.apple.com/jp/app/id6797201465 | 御朱印の写真を記録すると、日本地図が色づく。Expo（React Native）＋ Supabase。いま出ているのは 1.3.0（2026-10-29 公開）                       |
-| ホームページ               | https://goshuinsanpo.com/                                                   | リポジトリの `site/` から作る静的サイト（寺社 777 ページ・都道府県 47 ページ）。develop に push すると GitHub Actions が GitHub Pages に出す |
+| ホームページ               | https://goshuinsanpo.com/                                                   | リポジトリの `site/` から作る静的サイト（寺社 775 ページ・都道府県 47 ページ）。develop に push すると GitHub Actions が GitHub Pages に出す |
 | Instagram                  | @goshuinsampo（ビジネスアカウント）                                         | 毎日 19:07 に 1 本、Mac の定期実行が自動で投稿する                                                                                           |
 | 本番のデータベース         | Supabase（プロジェクト `tvnozkpxncmnehyomoff`）                             | 寺社のマスタ（`spots`）・利用者の記録。写真は Cloudflare R2（`img.goshuinsanpo.com`）                                                        |
 
