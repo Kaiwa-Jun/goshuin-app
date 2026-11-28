@@ -18,8 +18,12 @@ import {
 
 /** S6 で採った数（main.ts status の「採る」。progress.md に書いた値） */
 export const APPROVED = 688;
-/** あとから外した（status: withdrawn）寺社。平等院は 2026-10-17、平等院の規約（掲載する写真はいずれも許可が要る）に合わせて外した */
-export const WITHDRAWN = ['平等院'];
+/**
+ * あとから外した（status: withdrawn）寺社。台帳の並びの順。平等院は 2026-10-17、平等院の規約（掲載する写真はいずれも許可が要る）に
+ * 合わせて外した。金閣寺と大崎八幡宮は 2026-11-28 のオーナーの決定（金閣寺は SNS などで公表する目的の撮影を断り、大崎八幡宮は
+ * 外部サイトやフリー素材の写真の使用を断っている）
+ */
+export const WITHDRAWN = ['鹿苑寺（金閣寺）', '平等院', '大崎八幡宮'];
 /** そのうち結びつきが medium の数 */
 export const APPROVED_MEDIUM = 19;
 export const APPROVED_BATCH2 = 89;
@@ -119,7 +123,7 @@ Deno.test(
       assertEquals(await runCli(['upload', '--dry-run', '--root', root, '--work', work], io), 0);
       assertEquals(
         out,
-        '台帳 776 件 / R2 に既にある 687 件 / 置く 89 件 / キャッシュに無い 0 件\n'
+        '台帳 774 件 / R2 に既にある 685 件 / 置く 89 件 / キャッシュに無い 0 件\n'
       );
     } finally {
       await Deno.remove(work, { recursive: true });

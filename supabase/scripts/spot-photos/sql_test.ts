@@ -795,7 +795,7 @@ Deno.test(
     const n = ledger.entries.length;
     // 外した行（withdrawn）も行としては入るが、listed と anon で見える数には入らない
     const approved = ledger.entries.filter(e => e.status === 'approved').length;
-    assertEquals(n - approved, 1);
+    assertEquals(n - approved, 3);
     const migration = await readRepo(MIGRATION_PATH);
     const check = await readRepo(CHECK_SQL_PATH);
     const base = {
@@ -1082,8 +1082,8 @@ Deno.test('#320 AC-24: 本物の第1弾688件と第2弾89件を適用し、両�
         differ: 0,
         missing: 0,
         others: 688,
-        // 第1弾の平等院は外した（withdrawn）ので、anon で見えるのは 687 + n
-        anon_select: 687 + n,
+        // 第1弾の平等院・金閣寺・大崎八幡宮は外した（withdrawn）ので、anon で見えるのは 685 + n
+        anon_select: 685 + n,
         anon_insert: 'denied',
       })
     );
@@ -1093,13 +1093,13 @@ Deno.test('#320 AC-24: 本物の第1弾688件と第2弾89件を適用し、両�
         table: 'present',
         rls: 'on',
         total: 1109,
-        listed: 687,
+        listed: 685,
         not_one: 0,
         present: 688,
         differ: 0,
         missing: 0,
         extra: n,
-        anon_select: 687 + n,
+        anon_select: 685 + n,
         anon_insert: 'denied',
       })
     );

@@ -68,7 +68,7 @@ Deno.test(
         assertEquals(img[0], `${ORIGIN}/img/ogp.png`, p);
       }
     }
-    assertEquals(n, 828);
+    assertEquals(n, 826);
     // 404 には canonical と OGP を付けない
     const nf = files.get('404.html')!;
     assertEquals(tags(nf, 'link').filter(x => x.attrs.rel === 'canonical').length, 0);
@@ -77,7 +77,7 @@ Deno.test(
 );
 
 Deno.test(
-  'AC-31: sitemap.xml は 828 の URL・重ならない・文字コードの順・ファイルに当たる・404 と lastmod が無い',
+  'AC-31: sitemap.xml は 826 の URL・重ならない・文字コードの順・ファイルに当たる・404 と lastmod が無い',
   async () => {
     const files = await realSite();
     const xml = files.get('sitemap.xml')!;
@@ -88,8 +88,8 @@ Deno.test(
     );
     assert(xml.endsWith('</urlset>\n'));
     const locs = [...xml.matchAll(/<loc>([^<]*)<\/loc>/g)].map(m => m[1]);
-    assertEquals(locs.length, 828);
-    assertEquals(new Set(locs).size, 828);
+    assertEquals(locs.length, 826);
+    assertEquals(new Set(locs).size, 826);
     assertEquals(
       locs,
       [...locs].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))
@@ -217,7 +217,7 @@ Deno.test(
     const pages = d.spots.filter(x => x.hasPage);
     assertEquals(shrine, pages.filter(s => s.type === 'shrine').length);
     assertEquals(temple, pages.filter(s => s.type === 'temple').length);
-    assertEquals([shrine, temple], [558, 219]);
+    assertEquals([shrine, temple], [557, 218]);
     assertEquals(geo, pages.filter(s => s.coordsVerified).length);
     assertEquals(geo, 410);
     assertEquals(hours, 0);

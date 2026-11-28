@@ -60,14 +60,14 @@ async function listFiles(dir: string): Promise<string[]> {
 }
 
 Deno.test(
-  'AC-14（作る）: 終了コード 0・HTML 829・寺社 777・都道府県 47・決まったファイルがあり CNAME が無い',
+  'AC-14（作る）: 終了コード 0・HTML 827・寺社 775・都道府県 47・決まったファイルがあり CNAME が無い',
   async () => {
     const { dist } = await builtByCli();
     const files = await listFiles(dist);
-    assertEquals(files.filter(f => f.endsWith('.html')).length, 829);
+    assertEquals(files.filter(f => f.endsWith('.html')).length, 827);
     assertEquals(
       new Set(files.filter(f => f.startsWith('spots/')).map(f => f.split('/')[1])).size,
-      777
+      775
     );
     assertEquals(
       new Set(files.filter(f => f.startsWith('prefectures/')).map(f => f.split('/')[1])).size,
@@ -199,7 +199,7 @@ Deno.test('AC-17: 平等院のページ（kyoto-008）', async () => {
 });
 
 Deno.test(
-  'AC-18: 武田神社の表記・帯廣神社（近くの寺社なし）・受付時間の無い 769 ページ',
+  'AC-18: 武田神社の表記・帯廣神社（近くの寺社なし）・受付時間の無い 767 ページ',
   async () => {
     const files = await site();
     const takeda = get(files, 'spots/yamanashi-001/index.html');
@@ -225,7 +225,7 @@ Deno.test(
     );
 
     const noHours = d.spots.filter(s => s.hasPage && s.hours === null);
-    assertEquals(noHours.length, 769);
+    assertEquals(noHours.length, 767);
     for (const s of noHours) {
       const html = get(files, `spots/${s.slug}/index.html`);
       assertEquals(section(html, '御朱印の受付時間'), null, s.name);
@@ -440,7 +440,7 @@ Deno.test(
         count++;
       }
     }
-    assert(count >= 778, `${count}`);
+    assert(count >= 776, `${count}`);
   }
 );
 
