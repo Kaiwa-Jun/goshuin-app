@@ -23,8 +23,19 @@ WHERE name = '熊野大社'
 --   「鹿島台広長鹿島14番地」は番地まで当たり、「字鹿島12」は字までしか当たらない。
 --   この行は利用者が足した寺社（マスタの seed には無い）。座標（38.4803287, 141.0893825）は OpenStreetMap の
 --   鹿島台神社の点そのもの。変えない。
-UPDATE public.spots
-SET address = '宮城県大崎市鹿島台広長字鹿島14'
-WHERE name = '鹿島台神社'
-  AND prefecture = '宮城県'
-  AND address = '宮城県大崎市鹿島台平渡';
+--   利用者の行なので、当たる行がちょうど 1 行のときだけ直す（ほかの利用者が同じ名前・住所の行を足していたら、
+--   どれも直さずに知らせる。2026-11-28 の本番では 1 行）。
+DO $$
+DECLARE
+  n integer;
+BEGIN
+  SELECT count(*) INTO n FROM public.spots
+  WHERE name = '鹿島台神社' AND prefecture = '宮城県' AND address = '宮城県大崎市鹿島台平渡';
+  IF n = 1 THEN
+    UPDATE public.spots
+    SET address = '宮城県大崎市鹿島台広長字鹿島14'
+    WHERE name = '鹿島台神社' AND prefecture = '宮城県' AND address = '宮城県大崎市鹿島台平渡';
+  ELSIF n > 1 THEN
+    RAISE NOTICE 'fix_spot_addresses_1128: 鹿島台神社の行が % 行あるので直さない', n;
+  END IF;
+END $$;
