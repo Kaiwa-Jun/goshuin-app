@@ -54,7 +54,7 @@ python3 publish.py status       # 出したものの一覧
 }
 ```
 
-`ready` を付けないものは出してよいもの。`"ready": false` はオーナーの承認待ち。
+`ready` を付けないものは出してよいもの。`"ready": false` はオーナーの承認待ち。`kind` は `image`（1 枚）・`carousel`（2〜10 枚）・`reel`（動画 1 本）と、まだ作っていない印の `pending` の 4 つ（作り方は §3 の「新しい形」）。
 
 ## 2. 目録（2026-11-28 時点）
 
@@ -198,7 +198,7 @@ python3 publish.py status       # 出したものの一覧
 
 - 作る道具は `~/goshuin-work/ig-325/reel2/`: `reel.html`（場面と動き。`render(t)` で t ミリ秒の 1 コマ）→ `node render.mjs`（ヘッドレスの Chromium で 30fps のコマを撮る。画面には出ない）→ `python3 make_audio.py`（自前で合成した音。権利の心配が無い）→ `./export.sh`（書き出し）。`node render.mjs 500 4200` のように時刻を渡すと、その時刻の静止画だけを `stills/` に撮る
 - 地図の色づきは、アプリと同じ県の形（`reel/map.json`）と塗りの色（`colors.prefectureFill`）の動きで作る。県の数は見本。アプリの画面はストア用スクショの素の画面。御朱印はオーナーの記録の写真で、もう投稿した寺社のものだけ。ほかの利用者の記録・メールアドレスは写さない
-- 書き出しは Instagram の Graph API の「Reel Specifications」（https://developers.facebook.com/docs/instagram-platform/instagram-graph-api/reference/ig-user/media の `#reels-specs`。2026-11-28 に読んだ）に合わせる: MP4・**moov を先頭**（`-movflags +faststart`）・**編集リスト無し**（`-use_editlist 0`）・H.264 High・プログレッシブ・closed GOP・4:2:0（`yuv420p`。JPEG のコマは full range なので tv に変える）・23〜60fps（30fps）・横 1920 以下（1080×1920）・映像 25Mbps 以下（約 5.5Mbps）・**AAC 48kHz ステレオ 128kbps**・3 秒〜15 分（23 秒）・300MB 以下
+- 書き出しは Instagram の Graph API の「Reel Specifications」（https://developers.facebook.com/docs/instagram-platform/instagram-graph-api/reference/ig-user/media の `#reels-specs`。2026-11-28 に読んだ）に合わせる: MP4・**moov を先頭**（`-movflags +faststart`）・**編集リスト無し**（`-use_editlist 0`）・H.264 High・プログレッシブ・closed GOP・4:2:0（`yuv420p`。JPEG のコマは full range なので tv に変える）・23〜60fps（30fps）・幅（横の画素数）1920 以下・縦横比は 9:16 がよい（1080×1920 の縦長）・映像 25Mbps 以下（約 5.5Mbps）・**AAC 48kHz ステレオ 128kbps**・3 秒〜15 分（23 秒）・300MB 以下
 - `2-reel` が 3 回断られた（`media_publish` で `code -1 / 2207085`。この番号は公式のエラーの一覧に無い）ときの動画は、編集リストがあり、音が 2kbps（無音を足しただけ）で、上の仕様から外れていた。箱（コンテナ）は `FINISHED` まで進んでいたので、断られるのは公開のところ。`54-reel-intro` は仕様に合わせ、`publish.py dry` で箱が `FINISHED` になるのを 11/28 に確かめた。公開できるかは出すまで分からない。断られたら、`publish.py` が 2 日後に回す。続けて断られたら、オーナーに Instagram のアプリから手で出してもらう
 
 ### 足したあと
