@@ -295,6 +295,7 @@ deno test -A --node-modules-dir=none supabase/scripts/spot-photos/
 - 1 寺社を出さなくする: 台帳のその行を `status: "withdrawn"` にして `generate` し直し、コミットしてから、同じ migration をもう一度 `supabase db query --linked -f` で流す（upsert なので上書き。行は消さず、RLS で見えなくなる）
 - 全部をやめる: `UPDATE public.spot_photos SET status = 'withdrawn';`（アプリは写真の無い帯に戻る）。R2 の `spot-photos/` は残してよい
 - 外したもの: 平等院（idx 1007・2026-10-17）。平等院の「掲載・撮影許可に関する規約」（2025-04 改訂）に、掲載する写真はいずれも平等院の許可が要り、トリミングも許可なくしないでとあるため（オーナーの決定）。ホームページのページは受付時間があるので、写真なしで残る。本番は `UPDATE public.spot_photos SET status = 'withdrawn' WHERE r2_key = 'spot-photos/9eab7dfec22b11f05a67f3252bd38a8e108fcbf0.jpg';` で当てた。**R2 の元のファイルは残る**ので、URL を知っていれば今も見られる。消すには、オーナーが R2 のトークンを作って `spot-photos/<sha1>.jpg` を消す
+- 外したもの: 鹿苑寺（金閣寺）（idx 1005）と大崎八幡宮（idx 1021）（2026-11-28・オーナーの決定）。金閣寺はよくある質問で、第三者に公表する目的（SNS 等を含む）の撮影を断っている。大崎八幡宮は「撮影、画像利用について」で、外部サイトやフリー素材の写真の使用を許可が無いものとして断っている。どちらも受付時間が無いので、ホームページの寺社のページも無くなる（都道府県の一覧の 1 行だけ残る）。本番は `UPDATE public.spot_photos SET status = 'withdrawn' WHERE r2_key IN ('spot-photos/f856634120ea50bd7bb65d66d199c41197a6428e.jpg', 'spot-photos/c3eb85ca1a04f187fbbdf16b467a8aeeeaf8309a.jpg');` で当てた。R2 の元のファイルは平等院と同じく残る（消すにはオーナーが R2 のトークンを作る）
 
 ### 出典
 

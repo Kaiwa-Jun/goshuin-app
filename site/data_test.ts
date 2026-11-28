@@ -1,5 +1,5 @@
 // Deno テスト（本物の入力から作る寺社の一覧。契約書 docs/issues/issue-324-homepage.md AC-1・AC-8〜11）
-// 数は入力から数えた値と比べる。いまの値（777・332・410・27）は契約書に書いた値
+// 数は入力から数えた値と比べる。いまの値（775・334・410・26）は契約書に書いた値
 import { assert, assertEquals } from 'jsr:@std/assert@1';
 
 import { distanceMeters } from '../supabase/scripts/spot-coords/coords.ts';
@@ -40,15 +40,15 @@ Deno.test(
     const want = new Set([...photoIdx, ...hoursIdx]);
     const pages = d.spots.filter(s => s.hasPage);
     assertEquals(new Set(pages.map(s => s.idx)), want);
-    assertEquals(pages.length, 777);
-    assertEquals(d.spots.length - pages.length, 332);
+    assertEquals(pages.length, 775);
+    assertEquals(d.spots.length - pages.length, 334);
 
     const count = (pref: string) => [
       d.spots.filter(s => s.prefecture === pref).length,
       d.spots.filter(s => s.prefecture === pref && s.hasPage).length,
     ];
     assertEquals(count('東京都'), [119, 76]);
-    assertEquals(count('宮城県'), [90, 27]);
+    assertEquals(count('宮城県'), [90, 26]);
     assertEquals(count('長野県'), [20, 7]);
     // ページの無い寺社は写真も受付時間も近くの寺社も持たない
     for (const s of d.spots.filter(x => !x.hasPage)) {
