@@ -1,6 +1,12 @@
 import { GoogleSignin } from '@react-native-google-signin/google-signin';
 import * as AppleAuthentication from 'expo-apple-authentication';
-import { configureGoogleSignIn, signInWithGoogle, signInWithApple, signOut } from '../auth';
+import {
+  APPLE_SIGN_IN_FAILED_MESSAGE,
+  configureGoogleSignIn,
+  signInWithGoogle,
+  signInWithApple,
+  signOut,
+} from '../auth';
 
 const mockSignInWithIdToken = jest.fn();
 const mockSignOut = jest.fn();
@@ -206,7 +212,7 @@ describe('auth service (native google-signin)', () => {
 
       expect(result).toEqual({
         success: false,
-        error: { code: 'APPLE_NOT_AVAILABLE', message: 'Apple Sign In は利用できません' },
+        error: { code: 'APPLE_NOT_AVAILABLE', message: APPLE_SIGN_IN_FAILED_MESSAGE },
       });
     });
 
@@ -235,7 +241,7 @@ describe('auth service (native google-signin)', () => {
 
       expect(result).toEqual({
         success: false,
-        error: { code: 'NO_ID_TOKEN', message: 'トークンの取得に失敗しました' },
+        error: { code: 'NO_ID_TOKEN', message: APPLE_SIGN_IN_FAILED_MESSAGE },
       });
     });
 
@@ -255,7 +261,7 @@ describe('auth service (native google-signin)', () => {
 
       expect(result).toEqual({
         success: false,
-        error: { code: 'SUPABASE_ERROR', message: 'Invalid Apple token' },
+        error: { code: 'SUPABASE_ERROR', message: APPLE_SIGN_IN_FAILED_MESSAGE },
       });
     });
 
@@ -275,7 +281,7 @@ describe('auth service (native google-signin)', () => {
 
       expect(result).toEqual({
         success: false,
-        error: { code: 'SUPABASE_ERROR', message: 'セッション設定失敗' },
+        error: { code: 'SUPABASE_ERROR', message: APPLE_SIGN_IN_FAILED_MESSAGE },
       });
     });
 
@@ -289,8 +295,38 @@ describe('auth service (native google-signin)', () => {
 
       expect(result).toEqual({
         success: false,
-        error: { code: 'UNKNOWN_ERROR', message: 'Unexpected network error' },
+        error: { code: 'UNKNOWN_ERROR', message: APPLE_SIGN_IN_FAILED_MESSAGE },
       });
+    });
+
+    // 2026-11-14 ごろから新しい人の Apple での登録が失敗しやすいという報告がある（公式の発表は無い）。
+    // 英語の生のエラーではなく、Google でも登録できることと、時間をおいて試すことを伝える
+    it('利用者には決まった文を出し、元の原因は端末のログに残す（調べるため）', async () => {
+      const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+      (AppleAuthentication.isAvailableAsync as jest.Mock).mockResolvedValue(true);
+      (AppleAuthentication.signInAsync as jest.Mock).mockResolvedValue({
+        identityToken: 'mock-apple-identity-token',
+        fullName: null,
+        email: null,
+      });
+      mockSignInWithIdToken.mockResolvedValue({
+        data: { user: null, session: null },
+        error: { message: 'Invalid Apple token' },
+      });
+
+      await signInWithApple();
+
+      expect(warn).toHaveBeenCalledWith(
+        '[auth] Apple sign-in failed:',
+        'SUPABASE_ERROR',
+        'Invalid Apple token'
+      );
+      warn.mockRestore();
+    });
+
+    it('失敗の文は、時間をおいて試すことと Google でも登録できることを伝える', () => {
+      expect(APPLE_SIGN_IN_FAILED_MESSAGE).toContain('時間をおいてもう一度お試しください');
+      expect(APPLE_SIGN_IN_FAILED_MESSAGE).toContain('Google でも登録できます');
     });
   });
 });

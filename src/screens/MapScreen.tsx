@@ -729,6 +729,7 @@ export function MapScreen({ navigation, route }: Props) {
           prefecture={firstStampPrefecture}
           showNearby={nearby.length > 0}
           reduceMotion={reduceMotion}
+          needsLogin={!isAuthenticated}
           onShoot={() => startRecord()}
           onNearby={() => setNearbyOpen(true)}
           onDismiss={() => setCardDismissed(true)}

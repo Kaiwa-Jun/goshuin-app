@@ -47,7 +47,9 @@ export function LoginPromptModal({ visible, onClose, onLoginSuccess }: LoginProm
         </View>
 
         <Text style={styles.title}>ログインが必要です</Text>
-        <Text style={styles.description}>御朱印を記録するにはログインしてください</Text>
+        <Text style={styles.description}>
+          御朱印の写真と地図を保存するため、ログインをお願いしています
+        </Text>
 
         {/* Guideline 4.8: 第三者ログインと同等の選択肢を必ず併置する。
             Google より上に置くこと（下や折りたたみだと「同等」に見えない） */}

@@ -5,7 +5,7 @@ import { Path } from 'react-native-svg';
 
 import { FirstStampCard } from '@components/map/FirstStampCard';
 import { PrefectureEmboss } from '@components/common/PrefectureEmboss';
-import { FIRST_STAMP_CARD_TITLE } from '@utils/firstStamp';
+import { FIRST_STAMP_CARD_LOGIN_NOTE, FIRST_STAMP_CARD_TITLE } from '@utils/firstStamp';
 import { zoomToPrefecture } from '@utils/japanMapZoom';
 import { colors } from '@theme/colors';
 import { shadows } from '@theme/shadows';
@@ -97,6 +97,18 @@ describe('FirstStampCard（記録 0 枚の地図のカード。#327）', () => {
     expect(close.props.accessibilityLabel).toBe('閉じる');
     expect(close.props.accessibilityRole).toBe('button');
     expect(within(close).getByText('close')).toBeTruthy();
+  });
+
+  it('ログインが要る人には、撮る前に理由を一言出す', () => {
+    const r = renderCard({ needsLogin: true });
+    expect(r.getByTestId('first-stamp-card-login-note').props.children).toBe(
+      FIRST_STAMP_CARD_LOGIN_NOTE
+    );
+  });
+
+  it('ログイン済みなら理由の一言は出さない', () => {
+    const r = renderCard({ needsLogin: false });
+    expect(r.queryByTestId('first-stamp-card-login-note')).toBeNull();
   });
 
   it('AC-18: カード・文字・ボタン・✕ の形', () => {

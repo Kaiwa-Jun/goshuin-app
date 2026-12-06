@@ -11,7 +11,11 @@ import {
   JAPAN_PREFECTURE_NAMES,
   JAPAN_PREFECTURE_PATHS,
 } from '@/constants/japanMap';
-import { FIRST_STAMP_CARD_TITLE, firstStampCardSubtitle } from '@utils/firstStamp';
+import {
+  FIRST_STAMP_CARD_LOGIN_NOTE,
+  FIRST_STAMP_CARD_TITLE,
+  firstStampCardSubtitle,
+} from '@utils/firstStamp';
 import { zoomToPrefecture } from '@utils/japanMapZoom';
 import { colors } from '@theme/colors';
 import { typography } from '@theme/typography';
@@ -42,6 +46,8 @@ interface FirstStampCardProps {
   /** ［近くの寺社を見る］を出すか */
   showNearby: boolean;
   reduceMotion: boolean;
+  /** ログインしていないなら、撮る前にログインが要る理由を一言出す */
+  needsLogin?: boolean;
   onShoot: () => void;
   onNearby: () => void;
   /** ✕。畳む動き（280ms）が終わってから呼ぶ。視差効果を減らすなら押してすぐ */
@@ -61,6 +67,7 @@ export function FirstStampCard({
   prefecture,
   showNearby,
   reduceMotion,
+  needsLogin = false,
   onShoot,
   onNearby,
   onDismiss,
@@ -218,6 +225,11 @@ export function FirstStampCard({
           <Text testID="first-stamp-card-subtitle" style={styles.subtitle}>
             {firstStampCardSubtitle(prefecture)}
           </Text>
+          {needsLogin && (
+            <Text testID="first-stamp-card-login-note" style={styles.loginNote}>
+              {FIRST_STAMP_CARD_LOGIN_NOTE}
+            </Text>
+          )}
         </View>
       </View>
 
@@ -302,6 +314,11 @@ const styles = StyleSheet.create({
   subtitle: {
     ...typography.bodySmall,
     color: colors.gray[600],
+    marginTop: spacing.xs,
+  },
+  loginNote: {
+    ...typography.caption,
+    color: colors.gray[500],
     marginTop: spacing.xs,
   },
   actions: {

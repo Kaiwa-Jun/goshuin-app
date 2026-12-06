@@ -1238,6 +1238,8 @@ describe('地図のカード（#327）', () => {
       '撮ると、宮城県に色が差します'
     );
     expect(r.getByTestId('first-stamp-nearby')).toBeTruthy();
+    // 撮ってからログインを聞かれて驚かないよう、理由を先に伝える
+    expect(r.getByTestId('first-stamp-card-login-note')).toBeTruthy();
     await waitFor(() => expect(r.queryByTestId('fab-button')).toBeNull());
   });
 
@@ -1250,6 +1252,7 @@ describe('地図のカード（#327）', () => {
       '撮ると、宮城県に色が差します'
     );
     expect(r.getByTestId('first-stamp-nearby')).toBeTruthy();
+    expect(r.queryByTestId('first-stamp-card-login-note')).toBeNull();
     await waitFor(() => expect(r.queryByTestId('fab-button')).toBeNull());
   });
 
