@@ -168,9 +168,9 @@ https://github.com/Kaiwa-Jun/goshuin-app/issues
 https://goshuinsanpo.com/
 ```
 
-### What's New（バージョン 1.4.0・案）
+### What's New（バージョン 1.4.0）
 
-> **案（2026-12-06）。オーナーの OK を取ってから App Store Connect に入れる。まだ入れていない**
+> **2026-12-06 にオーナーが OK し、同じ日に App Store Connect の 1.4.0 に入れた**
 
 ```
 続いている月参りを、お知らせで支えます。
@@ -459,9 +459,9 @@ No ads. Location is used only while the app is open and is not stored on our ser
 
 （1939文字。日本語の 1.2.0 の説明文を訳し、「アプリの画面は日本語だけ」の一文と、広告が無いことを足した）
 
-### What's New（バージョン 1.4.0・案）
+### What's New（バージョン 1.4.0）
 
-> **案（2026-12-06）。オーナーの OK を取ってから App Store Connect に入れる。まだ入れていない**
+> **2026-12-06 にオーナーが OK し、同じ日に App Store Connect の 1.4.0 に入れた**
 
 ```
 Reminders for your monthly visits.
@@ -474,7 +474,7 @@ Reminders for your monthly visits.
 - Small bug fixes.
 ```
 
-- 日本語の What's New（1.4.0・案）と中身をそろえた
+- 日本語の What's New（1.4.0）と中身をそろえた
 
 ### What's New（バージョン 1.3.0）
 
