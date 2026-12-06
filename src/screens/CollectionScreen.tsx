@@ -26,6 +26,7 @@ import { RecentVisits } from '@components/collection/RecentVisits';
 import { TsukimairiList } from '@components/collection/TsukimairiList';
 import { useAuth } from '@hooks/useAuth';
 import { useCollectionStats } from '@hooks/useCollectionStats';
+import { useTsukimairiReminderSetting } from '@hooks/useTsukimairiReminderSetting';
 import { Seal } from '@components/common/Seal';
 import { distanceOf, getAllBadges, isEarned, nearestUnearned } from '@services/badges';
 import { JAPAN_MAP_HEIGHT, JAPAN_MAP_WIDTH } from '@/constants/japanMap';
@@ -56,6 +57,8 @@ export function CollectionScreen({ navigation }: Props) {
     isLoading,
     error,
   } = useCollectionStats();
+  // 月参りのお知らせ（Issue #347）。許可をまだ聞いていなければ、月参りの一覧で先に説明してから聞く
+  const reminder = useTsukimairiReminderSetting();
 
   // 「もう少し」のエリアの行を押したときのシート
   const [openArea, setOpenArea] = useState<Extract<MouSukoshiRow, { kind: 'area' }> | null>(null);
@@ -233,7 +236,11 @@ export function CollectionScreen({ navigation }: Props) {
             </View>
 
             <RecentVisits stamps={recentStamps} onSeeAll={handleSeeAllStamps} />
-            <TsukimairiList entries={tsukimairi} onPressSpot={handlePressTsukimairi} />
+            <TsukimairiList
+              entries={tsukimairi}
+              onPressSpot={handlePressTsukimairi}
+              onEnableReminder={reminder.shouldOffer ? reminder.enable : undefined}
+            />
           </>
         )}
 

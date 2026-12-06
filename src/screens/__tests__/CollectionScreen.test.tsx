@@ -52,7 +52,7 @@ let mockCollectionStats = {
     seasonCount: 2,
     maxSameDayVisits: 1,
   },
-  tsukimairi: [],
+  tsukimairi: [] as unknown[],
   mouSukoshi: [] as unknown[],
   pilgrimageProgress: [
     {
@@ -77,6 +77,12 @@ let mockCollectionStats = {
   refetch: jest.fn(),
   annualReports: { card: null as AnnualYearSummary | null, shelf: [] as AnnualYearSummary[] },
 };
+
+// 月参りのお知らせ（#347）。OS の許可や端末の保存を読みにいかない
+const mockReminderSetting = { shouldOffer: false, enable: jest.fn() };
+jest.mock('@hooks/useTsukimairiReminderSetting', () => ({
+  useTsukimairiReminderSetting: () => mockReminderSetting,
+}));
 
 jest.mock('@hooks/useCollectionStats', () => ({
   useCollectionStats: () => mockCollectionStats,
@@ -925,5 +931,43 @@ describe('あゆみの一言（#327）', () => {
     mockCollectionStats = { ...baseStats, stampCount: 0, regionStats: [] };
     const guest = renderAyumi();
     expect(guest.queryByTestId('ayumi-first-stamp-note')).toBeNull();
+  });
+});
+
+describe('月参りのお知らせ（#347）', () => {
+  const baseStats = mockCollectionStats;
+  const entry = {
+    spotId: 's1',
+    spotName: '金蛇水神社',
+    current: 2,
+    longest: 2,
+    startMonth: '2026-10',
+    remaining: 10,
+    isMangan: false,
+    lapCount: 1,
+    monthsInLap: 2,
+    isBroken: false,
+    shouldShowCard: true,
+  };
+
+  afterEach(() => {
+    mockReminderSetting.shouldOffer = false;
+  });
+
+  it('まだ聞いていなければ、月参りの一覧で先に説明してから聞く', () => {
+    mockAuth = { user: { id: 'user-1' }, isAuthenticated: true };
+    mockCollectionStats = { ...baseStats, tsukimairi: [entry] };
+    mockReminderSetting.shouldOffer = true;
+    const r = render(<CollectionScreen navigation={mockNavigation} route={mockRoute} />);
+    fireEvent.press(r.getByTestId('tsukimairi-reminder-enable'));
+    expect(mockReminderSetting.enable).toHaveBeenCalled();
+  });
+
+  it('もう聞いたなら出さない', () => {
+    mockAuth = { user: { id: 'user-1' }, isAuthenticated: true };
+    mockCollectionStats = { ...baseStats, tsukimairi: [entry] };
+    const r = render(<CollectionScreen navigation={mockNavigation} route={mockRoute} />);
+    expect(r.getByTestId('tsukimairi-section')).toBeTruthy();
+    expect(r.queryByTestId('tsukimairi-reminder-offer')).toBeNull();
   });
 });

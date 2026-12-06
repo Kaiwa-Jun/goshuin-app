@@ -66,6 +66,15 @@ let mockUseAuthReturn: Record<string, unknown> = {
   signOut: mockSignOut,
 };
 
+// 月参りのお知らせ（#347）
+const mockReminderSetting = {
+  enabled: true as boolean | null,
+  setEnabled: jest.fn(),
+};
+jest.mock('@hooks/useTsukimairiReminderSetting', () => ({
+  useTsukimairiReminderSetting: () => mockReminderSetting,
+}));
+
 jest.mock('@hooks/useAuth', () => ({
   useAuth: () => mockUseAuthReturn,
 }));
@@ -728,6 +737,44 @@ describe('App Store でレビューを書く（Issue #288）', () => {
       const icon = within(ui.getByTestId('store-review-row')).getByText('chevron-right');
       expect(icon.props.size).toBe(24);
       expect(icon.props.color).toBe(colors.gray[400]);
+    });
+  });
+
+  describe('月参りのお知らせ（#347）', () => {
+    const logIn = () => {
+      mockUseAuthReturn = {
+        ...mockUseAuthReturn,
+        user: { id: 'user-1', email: 'a@example.com', user_metadata: {} },
+        isAuthenticated: true,
+      } as unknown as typeof mockUseAuthReturn;
+    };
+
+    it('ログインしていればスイッチを 1 つ出し、今の状態を映す', () => {
+      logIn();
+      mockReminderSetting.enabled = true;
+      const r = render(<SettingsScreen navigation={mockNavigation} route={mockRoute} />);
+      expect(r.getByText('月参りのお知らせ')).toBeTruthy();
+      expect(r.getByTestId('tsukimairi-reminder-switch').props.value).toBe(true);
+    });
+
+    it('iOS の設定で切られていれば、切れて見える', () => {
+      logIn();
+      mockReminderSetting.enabled = false;
+      const r = render(<SettingsScreen navigation={mockNavigation} route={mockRoute} />);
+      expect(r.getByTestId('tsukimairi-reminder-switch').props.value).toBe(false);
+    });
+
+    it('切り替えると setEnabled を呼ぶ', () => {
+      logIn();
+      mockReminderSetting.enabled = true;
+      const r = render(<SettingsScreen navigation={mockNavigation} route={mockRoute} />);
+      fireEvent(r.getByTestId('tsukimairi-reminder-switch'), 'valueChange', false);
+      expect(mockReminderSetting.setEnabled).toHaveBeenCalledWith(false);
+    });
+
+    it('ゲストには出さない', () => {
+      const r = render(<SettingsScreen navigation={mockNavigation} route={mockRoute} />);
+      expect(r.queryByTestId('tsukimairi-reminder-switch')).toBeNull();
     });
   });
 });

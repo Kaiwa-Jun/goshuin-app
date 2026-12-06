@@ -11,6 +11,10 @@ const mockUseAuth = jest.fn();
 const mockFetchProfile = jest.fn();
 const mockTriggerExtraction = jest.fn();
 
+const mockReschedule = jest.fn();
+jest.mock('@services/tsukimairiReminder', () => ({
+  rescheduleTsukimairiReminders: () => mockReschedule(),
+}));
 jest.mock('@services/spots', () => ({
   fetchSpotById: (...args: unknown[]) => mockFetchSpotById(...args),
 }));
@@ -393,6 +397,8 @@ describe('useRecordForm', () => {
     });
 
     expect(mockTriggerExtraction).toHaveBeenCalledWith('stamp-1');
+    // 今月の記録が付いた寺社の月参りのお知らせを取り消す（#347）
+    expect(mockReschedule).toHaveBeenCalled();
   });
 
   it('does not call triggerExtraction on submit failure', async () => {
@@ -410,6 +416,7 @@ describe('useRecordForm', () => {
     });
 
     expect(mockTriggerExtraction).not.toHaveBeenCalled();
+    expect(mockReschedule).not.toHaveBeenCalled();
   });
 
   it('reset restores isPublic to default value', async () => {

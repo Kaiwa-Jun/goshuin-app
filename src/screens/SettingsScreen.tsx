@@ -10,6 +10,7 @@ import {
   Platform,
   ScrollView,
   StyleSheet,
+  Switch,
   Text,
   TouchableOpacity,
   View,
@@ -20,6 +21,7 @@ import { Card } from '@components/common/Card';
 import { useAuth } from '@hooks/useAuth';
 import { useOnboarding } from '@hooks/useOnboarding';
 import { usePlus } from '@hooks/usePlus';
+import { useTsukimairiReminderSetting } from '@hooks/useTsukimairiReminderSetting';
 import { PlusSettingsCard } from '@components/plus/PlusSettingsCard';
 import { PlusThanksToast } from '@components/plus/PlusThanksToast';
 import { BILLING_ENABLED } from '@/constants/plus';
@@ -43,6 +45,7 @@ export function SettingsScreen({ navigation, route }: Props) {
   // OS の権限はアプリから直接トグルできないため、状態の表示と設定アプリへの導線だけ持つ
   const [locationGranted, setLocationGranted] = useState<boolean | null>(null);
   const plus = usePlus();
+  const reminder = useTsukimairiReminderSetting();
   // プラスの画面で買って戻ってきたら一言（Issue #270 D-12）。読んだら params から消す
   const purchased = route.params?.purchased;
   const [thanks, setThanks] = useState(false);
@@ -192,6 +195,30 @@ export function SettingsScreen({ navigation, route }: Props) {
 
         {/* Guideline 1.2（UGC）対応で「公開設定」セクションを外した（Issue #147）。
             v1.1 で通報・ブロック・EULA を実装したらここに戻す */}
+
+        {/* 月参りのお知らせ（Issue #347）。アプリ全体で 1 つだけ。寺社ごとのスイッチは作らない */}
+        {isAuthenticated && (
+          <View style={styles.section} testID="settings-section-notification">
+            <Text style={styles.sectionTitle}>お知らせ</Text>
+            <Card>
+              <View style={styles.publicRow}>
+                <View style={styles.publicLabelContainer}>
+                  <Text style={styles.rowLabel}>月参りのお知らせ</Text>
+                  <Text style={styles.publicDescription}>
+                    続いている月参りで、今月まだのときに19時にお知らせします
+                  </Text>
+                </View>
+                <Switch
+                  value={reminder.enabled === true}
+                  disabled={reminder.enabled === null}
+                  onValueChange={on => void reminder.setEnabled(on)}
+                  trackColor={{ true: colors.primary[500] }}
+                  testID="tsukimairi-reminder-switch"
+                />
+              </View>
+            </Card>
+          </View>
+        )}
 
         <View style={styles.section} testID="settings-section-location">
           <Text style={styles.sectionTitle}>位置情報</Text>

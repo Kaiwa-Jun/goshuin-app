@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import type { Spot, Stamp } from '@/types/supabase';
 import { fetchSpotById } from '@services/spots';
+import { rescheduleTsukimairiReminders } from '@services/tsukimairiReminder';
 import { uploadStampImage, createStamp } from '@services/stamps';
 import { fetchProfile } from '@services/profiles';
 import { triggerExtraction } from '@services/spotInfo';
@@ -232,6 +233,8 @@ export function useRecordForm(params?: UseRecordFormParams): UseRecordFormReturn
       // 同じスポットに何枚投げても取れる情報は同じなので1枚目だけ
       if (saved.length > 0) {
         triggerExtraction(saved[0].id).catch(() => {});
+        // 今月の記録が付いた寺社の、月参りのお知らせを取り消す（Issue #347）
+        void rescheduleTsukimairiReminders();
       }
 
       return {

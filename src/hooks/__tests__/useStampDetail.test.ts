@@ -8,6 +8,10 @@ const mockDeleteStamp = jest.fn();
 const mockUploadStampImage = jest.fn();
 const mockDeleteStampImage = jest.fn();
 
+const mockReschedule = jest.fn();
+jest.mock('@services/tsukimairiReminder', () => ({
+  rescheduleTsukimairiReminders: () => mockReschedule(),
+}));
 jest.mock('@services/stamps', () => ({
   fetchStampById: (...args: unknown[]) => mockFetchStampById(...args),
   updateStamp: (...args: unknown[]) => mockUpdateStamp(...args),
@@ -176,6 +180,7 @@ describe('useStampDetail', () => {
 
     expect(success!).toBe(true);
     expect(mockDeleteStamp).toHaveBeenCalledWith('stamp-1', 'img/1.jpg');
+    expect(mockReschedule).toHaveBeenCalled();
   });
 
   it('handleDelete 失敗時に false が返り error が設定される', async () => {

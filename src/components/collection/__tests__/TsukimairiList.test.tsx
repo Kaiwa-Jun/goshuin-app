@@ -72,4 +72,29 @@ describe('TsukimairiList', () => {
 
     expect(onPressSpot).toHaveBeenCalledWith('a');
   });
+
+  // 月参りのお知らせ（#347）。起動してすぐではなく、続いている寺社ができてから先に説明して聞く
+  it('onEnableReminder があれば「知らせてもらう」を出し、押すと呼ぶ', () => {
+    const onEnable = jest.fn();
+    const { getByTestId, getByText } = render(
+      <TsukimairiList
+        entries={[entry('a', '湯島天満宮', ['2026-08', '2026-09'], '2026-10-05')]}
+        onPressSpot={jest.fn()}
+        onEnableReminder={onEnable}
+      />
+    );
+    expect(getByText('今月まだのときにお知らせします')).toBeTruthy();
+    fireEvent.press(getByTestId('tsukimairi-reminder-enable'));
+    expect(onEnable).toHaveBeenCalled();
+  });
+
+  it('onEnableReminder が無ければ出さない', () => {
+    const { queryByTestId } = render(
+      <TsukimairiList
+        entries={[entry('a', '湯島天満宮', ['2026-08', '2026-09'], '2026-10-05')]}
+        onPressSpot={jest.fn()}
+      />
+    );
+    expect(queryByTestId('tsukimairi-reminder-offer')).toBeNull();
+  });
 });
