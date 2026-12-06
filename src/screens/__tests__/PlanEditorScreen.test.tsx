@@ -35,6 +35,10 @@ const mockFetchPlans = jest.fn();
 const mockSave = jest.fn();
 const mockDelete = jest.fn();
 const mockFetchVisited = jest.fn();
+const mockReschedule = jest.fn();
+jest.mock('@services/tsukimairiReminder', () => ({
+  rescheduleTsukimairiReminders: () => mockReschedule(),
+}));
 jest.mock('@services/visitPlans', () => {
   class VisitPlanDateTakenError extends Error {}
   return {
@@ -608,6 +612,8 @@ describe('日付・保存', () => {
       spotIds: ['yasaka', 'kennin', 'kiyomizu', 'sanju', 'fushimi'],
     });
     expect(r.nav.navigate).toHaveBeenCalledWith('PlanCalendar', { savedOn: '2026-10-03' });
+    // 予定に入れた寺社の月参りのお知らせを止める（#347）
+    expect(mockReschedule).toHaveBeenCalled();
   });
 
   it('AC-42: 名前が空なら「10月3日の予定」', async () => {
@@ -732,6 +738,7 @@ describe("③' 保存済みの予定", () => {
       ok?.onPress?.();
     });
     expect(mockDelete).toHaveBeenCalledWith('plan-1');
+    expect(mockReschedule).toHaveBeenCalled();
     expect(r.nav.navigate).toHaveBeenCalledWith('PlanCalendar');
   });
 });

@@ -6,6 +6,7 @@ import {
   uploadStampImage,
   deleteStampImage,
 } from '@services/stamps';
+import { rescheduleTsukimairiReminders } from '@services/tsukimairiReminder';
 import type { StampWithSpot } from '@/types/supabase';
 
 interface UseStampDetailReturn {
@@ -106,6 +107,8 @@ export function useStampDetail(stampId: string): UseStampDetailReturn {
           setStamp(updated);
         }
 
+        // 参拝日を直すと月参りの数え方が変わる（Issue #347）
+        if (updated && updateParams.visited_at !== undefined) void rescheduleTsukimairiReminders();
         return updated;
       } catch (err) {
         setError(err instanceof Error ? err.message : 'Unknown error');
@@ -123,6 +126,7 @@ export function useStampDetail(stampId: string): UseStampDetailReturn {
     setError(null);
     try {
       await deleteStamp(stampId, stamp.image_path);
+      void rescheduleTsukimairiReminders();
       return true;
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unknown error');

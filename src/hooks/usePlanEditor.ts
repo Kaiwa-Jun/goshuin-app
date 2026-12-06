@@ -7,6 +7,7 @@ import {
   fetchVisitedSpotIdsByDate,
   saveVisitPlan,
 } from '@services/visitPlans';
+import { rescheduleTsukimairiReminders } from '@services/tsukimairiReminder';
 import { fetchReceptionHours } from '@services/spotInfo';
 import type { Spot } from '@/types/supabase';
 import type { VisitPlan } from '@/types/visitPlan';
@@ -174,13 +175,18 @@ export function usePlanEditor({ planId, date, spots, today }: Params) {
         name: name.trim() || defaultPlanName(plannedOn),
         spotIds: order,
       });
+      // 予定に入れた寺社の月参りは止め、前日に予定の通知を出す（Issue #347）
+      void rescheduleTsukimairiReminders();
       return plannedOn;
     },
     [plan, plannedOn, order]
   );
 
   const removePlan = useCallback(async () => {
-    if (plan) await deleteVisitPlan(plan.id);
+    if (plan) {
+      await deleteVisitPlan(plan.id);
+      void rescheduleTsukimairiReminders();
+    }
   }, [plan]);
 
   const points = order.map(pointOf).filter((p): p is PlanPoint => p !== null);
