@@ -57,6 +57,7 @@
       ],
       "expo-asset",
       "expo-apple-authentication",
+      "expo-notifications",
       [
         "@react-native-google-signin/google-signin",
         {
