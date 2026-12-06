@@ -1,5 +1,10 @@
 import { renderHook, act, waitFor } from '@testing-library/react-native';
-import { LAST_KNOWN_MAX_AGE_MS, LOCATION_TIMEOUT_MS, useLocation } from '@hooks/useLocation';
+import {
+  LAST_KNOWN_MAX_AGE_MS,
+  LAST_KNOWN_TIMEOUT_MS,
+  LOCATION_TIMEOUT_MS,
+  useLocation,
+} from '@hooks/useLocation';
 import { DEFAULT_LOCATION } from '@utils/geo';
 
 const mockGetForegroundPermissionsAsync = jest.fn();
@@ -149,6 +154,24 @@ describe('useLocation', () => {
       await waitFor(() => expect(result.current.isLoading).toBe(false));
       expect(result.current.location).toEqual(DEFAULT_LOCATION);
       expect(result.current.error).not.toBeNull();
+    });
+
+    it('最後の位置を読む所も返ってこなければ、既定の位置にして読み込み中を終える', async () => {
+      mockGetForegroundPermissionsAsync.mockResolvedValue({ status: 'granted' });
+      mockGetCurrentPositionAsync.mockReturnValue(new Promise(() => {}));
+      mockGetLastKnownPositionAsync.mockReturnValue(new Promise(() => {}));
+
+      const { result } = renderHook(() => useLocation());
+      await act(async () => {});
+      await act(async () => {
+        jest.advanceTimersByTime(LOCATION_TIMEOUT_MS);
+      });
+      await act(async () => {
+        jest.advanceTimersByTime(LAST_KNOWN_TIMEOUT_MS);
+      });
+
+      await waitFor(() => expect(result.current.isLoading).toBe(false));
+      expect(result.current.location).toEqual(DEFAULT_LOCATION);
     });
 
     it('上限は 10 秒以内', () => {

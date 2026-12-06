@@ -11,6 +11,9 @@ export const LOCATION_TIMEOUT_MS = 8000;
 /** 上限を過ぎたときに使う、最後に分かっていた位置の古さの上限。古い位置を「今いる所」にしない */
 export const LAST_KNOWN_MAX_AGE_MS = 60 * 60 * 1000;
 
+/** 最後に分かっていた位置を待つ上限 */
+export const LAST_KNOWN_TIMEOUT_MS = 1000;
+
 const TIMEOUT_MESSAGE = 'Location timed out';
 
 interface LocationCoords {
@@ -80,25 +83,31 @@ export function useLocation(): LocationState {
   };
 }
 
-/** 上限までに取れなければ、最後に分かっていた位置。それも無ければ投げる */
-async function currentPositionWithin(ms: number): Promise<Location.LocationObject> {
+/** ms までに返らなければ null。後から失敗しても race が受け止めるので未処理の reject にならない */
+async function within<T>(promise: Promise<T>, ms: number): Promise<T | null> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const timeout = new Promise<null>(resolve => {
     timer = setTimeout(() => resolve(null), ms);
   });
   try {
-    // 上限のあとで getCurrentPositionAsync が失敗しても、race が受け止めるので未処理の reject にならない
-    const position = await Promise.race([
-      Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced }),
-      timeout,
-    ]);
-    if (position) return position;
+    return await Promise.race([promise, timeout]);
   } finally {
     clearTimeout(timer);
   }
-  const lastKnown = await Location.getLastKnownPositionAsync({
-    maxAge: LAST_KNOWN_MAX_AGE_MS,
-  }).catch(() => null);
+}
+
+/** 上限までに取れなければ、最後に分かっていた位置。それも無ければ投げる */
+async function currentPositionWithin(ms: number): Promise<Location.LocationObject> {
+  const position = await within(
+    Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced }),
+    ms
+  );
+  if (position) return position;
+  // 最後の位置を読む所でも固まることがあるので、短い上限を付ける
+  const lastKnown = await within(
+    Location.getLastKnownPositionAsync({ maxAge: LAST_KNOWN_MAX_AGE_MS }),
+    LAST_KNOWN_TIMEOUT_MS
+  ).catch(() => null);
   if (lastKnown) return lastKnown;
   throw new Error(TIMEOUT_MESSAGE);
 }
