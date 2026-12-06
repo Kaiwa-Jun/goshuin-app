@@ -108,14 +108,20 @@ export async function signOut(): Promise<SignOutResult> {
   return { success: true };
 }
 
+type AppleFailureCode = 'APPLE_NOT_AVAILABLE' | 'NO_ID_TOKEN' | 'SUPABASE_ERROR' | 'UNKNOWN_ERROR';
+
+/** 利用者には決まった文を出し、元の原因は端末のログに残す（外へは送らない） */
+function appleFailure(code: AppleFailureCode, cause?: unknown): AuthResult {
+  const detail = cause instanceof Error ? cause.message : cause;
+  console.warn('[auth] Apple sign-in failed:', code, detail);
+  return { success: false, error: { code, message: APPLE_SIGN_IN_FAILED_MESSAGE } };
+}
+
 export async function signInWithApple(): Promise<AuthResult> {
   try {
     const isAvailable = await AppleAuthentication.isAvailableAsync();
     if (!isAvailable) {
-      return {
-        success: false,
-        error: { code: 'APPLE_NOT_AVAILABLE', message: APPLE_SIGN_IN_FAILED_MESSAGE },
-      };
+      return appleFailure('APPLE_NOT_AVAILABLE');
     }
 
     const credential = await AppleAuthentication.signInAsync({
@@ -127,10 +133,7 @@ export async function signInWithApple(): Promise<AuthResult> {
 
     const { identityToken } = credential;
     if (!identityToken) {
-      return {
-        success: false,
-        error: { code: 'NO_ID_TOKEN', message: APPLE_SIGN_IN_FAILED_MESSAGE },
-      };
+      return appleFailure('NO_ID_TOKEN');
     }
 
     const { data, error } = await supabase.auth.signInWithIdToken({
@@ -139,10 +142,7 @@ export async function signInWithApple(): Promise<AuthResult> {
     });
 
     if (error || !data.user || !data.session) {
-      return {
-        success: false,
-        error: { code: 'SUPABASE_ERROR', message: APPLE_SIGN_IN_FAILED_MESSAGE },
-      };
+      return appleFailure('SUPABASE_ERROR', error?.message ?? 'no user or session');
     }
 
     return { success: true, user: data.user, session: data.session };
@@ -158,12 +158,6 @@ export async function signInWithApple(): Promise<AuthResult> {
         error: { code: 'CANCELLED', message: 'ログインがキャンセルされました' },
       };
     }
-    return {
-      success: false,
-      error: {
-        code: 'UNKNOWN_ERROR',
-        message: APPLE_SIGN_IN_FAILED_MESSAGE,
-      },
-    };
+    return appleFailure('UNKNOWN_ERROR', err);
   }
 }

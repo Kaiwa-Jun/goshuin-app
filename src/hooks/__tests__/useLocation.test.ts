@@ -1,5 +1,5 @@
 import { renderHook, act, waitFor } from '@testing-library/react-native';
-import { LOCATION_TIMEOUT_MS, useLocation } from '@hooks/useLocation';
+import { LAST_KNOWN_MAX_AGE_MS, LOCATION_TIMEOUT_MS, useLocation } from '@hooks/useLocation';
 import { DEFAULT_LOCATION } from '@utils/geo';
 
 const mockGetForegroundPermissionsAsync = jest.fn();
@@ -130,6 +130,8 @@ describe('useLocation', () => {
       await waitFor(() => expect(result.current.isLoading).toBe(false));
       expect(result.current.location).toEqual({ latitude: 35.01, longitude: 135.77 });
       expect(result.current.error).toBeNull();
+      // 古すぎる位置は「今いる所」として使わない
+      expect(mockGetLastKnownPositionAsync).toHaveBeenCalledWith({ maxAge: LAST_KNOWN_MAX_AGE_MS });
     });
 
     it('最後の位置も無ければ、既定の位置にして読み込み中を終える', async () => {
