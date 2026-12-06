@@ -1,6 +1,6 @@
 # App Store の運用（版・ビルド・審査）
 
-2026-10-29 時点。iOS だけを配信している（Google Play は出していない）。配信地域は日本に加え、2026-11-28 から米国・英国・オーストラリア・カナダ・台湾・香港（[growth.md](growth.md) の 6。EU は入れていない）。
+2026-12-06 時点。iOS だけを配信している（Google Play は出していない）。配信地域は日本に加え、2026-11-28 から米国・英国・オーストラリア・カナダ・台湾・香港（[growth.md](growth.md) の 6。EU は入れていない）。
 
 ## 1. いまの状態
 
@@ -10,6 +10,7 @@
 | 1.1.0 | 2026-09-23 公開                             | 日本地図・月参り・印・オンボーディング・新しいアイコン     |
 | 1.2.0 | 2026-10-05 公開                             | 名前・サブタイトル・キーワードを変えた。検索の表示が増えた |
 | 1.3.0 | **2026-10-29 04:39 公開（いま出ている版）** | 01:12 に審査に出し、約 3 時間半で通った。下の 2 を参照     |
+| 1.4.0 | 2026-12-06 17:07 審査に出した（ビルド 30）  | 月参りのお知らせ（#347）など。下の 2.1 を参照              |
 
 1.3.0 の中身: 記録が 0 枚の人の最初の 1 枚を手伝う（地図の下のカード・近くの寺社の一覧・1 枚目の保存で県に色が差す。Issue #327）。
 
@@ -45,6 +46,20 @@
 8. **全体をオーナーに見せる**（ビルド・What's New・スクショ・審査のメモ）。了承をもらってから審査に出す
 9. 出したあと: 審査の状態を API で見る。通ったら自動で公開される。公開されたら、2 週間後に検索の順位を測り直す（[growth.md](growth.md)）
 
+### 2.1 1.4.0 で変わったこと（2026-12-06）
+
+- 道具は `~/goshuin-work/asc/asc-1.4.0.mjs` 1 本にまとめた（`status`・`create`・`attach N`・`whatsnew`・`shots`・`release`・`notes read|write`・`submit`。書き込むものはどれも `--dry` が使える）。**次の版は、この中の `VS = '1.4.0'` と画像・文の場所を書き換えて使う**
+- 版（appStoreVersion）は API で作った（`create`）。掲載文・キーワード・日本語のスクショは前の版から引き継がれる。公開のしかたは作るときに `AFTER_APPROVAL` を入れた
+- スクショ: 日本語・英語（en-US）とも 6.9 インチに初詣向けの A 案（夜の紺）4 枚。素材は `~/goshuin-work/store-next/hatsumode-1.4.0/{ja,en}/A-kon/`（オーナーの記録が写るので Git に入れない）。英語に画像を入れたのは 1.4.0 から
+- 審査のメモ: `~/goshuin-work/asc/notes/notes-1.4.0.txt`（3989 文字。上限 4000 に近いので、足すときは削る）
+- **Push の能力**: `expo-notifications` を入れると、ローカルの通知だけでもアプリに `aps-environment` が付く。App ID（com.goshuin.app）に Push Notifications が無いと、EAS のビルドが「プロファイルが Push を含まない」で落ちる（ビルド 26）。直し方:
+  1. `~/goshuin-work/asc/asc-bundle-caps.mjs --add-push` で App ID に Push を足す（足すと今のプロファイルが INVALID になる）
+  2. App Store Connect の API キーを環境変数（`EXPO_ASC_API_KEY_PATH`・`EXPO_ASC_KEY_ID`・`EXPO_ASC_ISSUER_ID`・`EXPO_APPLE_TEAM_ID`・`EXPO_APPLE_TEAM_TYPE=INDIVIDUAL`）で渡し、`eas build` を対話のモードで動かすと、「元のプロファイルを使い直すか」に yes でプロファイルが作り直される（`--non-interactive` だとプロファイルを確かめずに古いまま使う）。続けて出る「Push Notifications を設定するか」（サーバーから送るための APNs の鍵）は、ローカルの通知だけなので要らない
+  3. そのあと `--non-interactive` でビルドする（ビルド 30）。`.ipa` の `codesign -d --entitlements` で `aps-environment=production` を確かめた
+- App Store Connect に上げるのは `eas submit --platform ios --profile production --id <EAS のビルド ID>`。`eas.json` の鍵の場所 `./credentials/AuthKey_<ID>.p8` は作業場所に無いので、そのときだけ `~/.appstoreconnect/` の鍵へのシンボリックリンクを置き、終わったら消す（`*.p8` は Git に入らない）
+- プライバシーの答えは変えていない（お知らせは端末の中で予約するだけで、サーバーへ何も送らない）
+- オーナーの iPhone では試さずに出した（12/6 にオーナーが了承）。シミュレーター（`ios/` を `expo prebuild` して `xcodebuild` で Debug。`expo run:ios` はシミュレーターを実機と取り違えて動かなかった）で、ログインしていない状態の画面だけ確かめた
+
 ## 3. App Store Connect の API
 
 ブラウザを使わずに、たいていの操作ができる。鍵は `~/.appstoreconnect/` にある `.p8` のファイル（ID と場所は PRIVATE.md）。鍵の中身は読まない・出さない。
@@ -56,7 +71,9 @@
 | スクショを差し替える                                         | `asc-shots-1.3.0.mjs`                                                               |
 | ビルドを版に付ける                                           | `asc-prepare-1.2.0-b24.mjs`（形の見本）                                             |
 | 公開のしかたを変える（`releaseType`）                        | `asc-set-auto-release.mjs`                                                          |
-| 審査に出す・取り下げる                                       | `asc-submit-1.2.0-b24.mjs`・`asc-cancel-review.mjs`                                 |
+| 審査に出す・取り下げる                                       | `asc-1.4.0.mjs submit`・`asc-cancel-review.mjs`                                     |
+| 版を作る・1.4.0 の文・画像・メモ・ビルド                     | `asc-1.4.0.mjs`（上の 2.1）                                                         |
+| App ID の能力（Push など）を読む・足す                       | `asc-bundle-caps.mjs`                                                               |
 | 審査用のメモ・添付                                           | `scripts/asc-review.mjs notes`・`attach`（リポ）                                    |
 | 手動公開の版を公開する                                       | `POST appStoreVersionReleaseRequests`                                               |
 | ダウンロード数などのレポート                                 | `~/goshuin-work/marketing/effect/asc-dl.mjs`（Analytics Reports）                   |
