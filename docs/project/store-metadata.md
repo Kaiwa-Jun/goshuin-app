@@ -168,6 +168,26 @@ https://github.com/Kaiwa-Jun/goshuin-app/issues
 https://goshuinsanpo.com/
 ```
 
+### What's New（バージョン 1.4.0・案）
+
+> **案（2026-12-06）。オーナーの OK を取ってから App Store Connect に入れる。まだ入れていない**
+
+```
+続いている月参りを、お知らせで支えます。
+
+・同じ寺社への月参りが2ヶ月以上続いていて、今月まだのときに、19時にお知らせします（設定でオフにできます）
+・参拝の予定にその寺社を入れると、前日にお知らせします
+・ログインが要る理由（写真と地図を保存するため）を、先にお伝えするようにしました
+・現在地がなかなか取れないときも、地図の下のカードと＋ボタンが出るようにしました
+・Apple での登録がうまくいかないときの案内をわかりやすくしました
+・細かな不具合を直しました
+
+皆さまからのご意見・ご要望をお待ちしております。
+```
+
+- アプリの中身で 1.3.0 から変わったのは、#347（月参りのお知らせ）・Apple の登録が失敗した時の文・ログインの理由・位置が取れない時もカードと＋を出す、の 4 つ
+- 月参りのお知らせは、許可を起動してすぐには聞かない（あゆみの月参りの一覧で「知らせてもらう」を押した人だけ）。だから「設定でオフにできます」と添え、勝手に届くと思わせない
+
 ### What's New（バージョン 1.3.0）
 
 ```
@@ -438,6 +458,23 @@ No ads. Location is used only while the app is open and is not stored on our ser
 ```
 
 （1939文字。日本語の 1.2.0 の説明文を訳し、「アプリの画面は日本語だけ」の一文と、広告が無いことを足した）
+
+### What's New（バージョン 1.4.0・案）
+
+> **案（2026-12-06）。オーナーの OK を取ってから App Store Connect に入れる。まだ入れていない**
+
+```
+Reminders for your monthly visits.
+
+- If you have visited the same shrine or temple two or more months in a row and haven't been there yet this month, we'll remind you at 7 pm. You can turn this off in Settings.
+- If a planned visit includes that shrine or temple, we'll remind you the day before.
+- We now tell you up front why sign-in is needed: to save your photos and your map.
+- The card under the map and the + button now appear even when your location is slow to load.
+- Clearer guidance when Sign in with Apple doesn't go through.
+- Small bug fixes.
+```
+
+- 日本語の What's New（1.4.0・案）と中身をそろえた
 
 ### What's New（バージョン 1.3.0）
 
