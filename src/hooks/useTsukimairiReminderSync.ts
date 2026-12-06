@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { AppState } from 'react-native';
+import { AppState, Platform } from 'react-native';
 import * as Notifications from 'expo-notifications';
 import type { NavigationContainerRefWithCurrent } from '@react-navigation/native';
 
@@ -8,15 +8,20 @@ import { rescheduleTsukimairiReminders } from '@services/tsukimairiReminder';
 import type { RootStackParamList } from '@/navigation/types';
 import type { ReminderTarget } from '@utils/tsukimairiReminder';
 
+/** Expo Web（UI の確かめ用）には端末の通知が無い */
+const SUPPORTED = Platform.OS !== 'web';
+
 // アプリを開いている間に届いても、端末の上に出す
-Notifications.setNotificationHandler({
-  handleNotification: async () => ({
-    shouldShowBanner: true,
-    shouldShowList: true,
-    shouldPlaySound: false,
-    shouldSetBadge: false,
-  }),
-});
+if (SUPPORTED) {
+  Notifications.setNotificationHandler({
+    handleNotification: async () => ({
+      shouldShowBanner: true,
+      shouldShowList: true,
+      shouldPlaySound: false,
+      shouldSetBadge: false,
+    }),
+  });
+}
 
 function targetOf(response: Notifications.NotificationResponse | null): ReminderTarget | null {
   const target = response?.notification.request.content.data?.target as ReminderTarget | undefined;
@@ -58,11 +63,12 @@ export function useTsukimairiReminderSync(
   const userId = user?.id ?? null;
 
   useEffect(() => {
-    if (isLoading) return;
+    if (!SUPPORTED || isLoading) return;
     void rescheduleTsukimairiReminders();
   }, [userId, isLoading]);
 
   useEffect(() => {
+    if (!SUPPORTED) return;
     const sub = AppState.addEventListener('change', state => {
       if (state === 'active') void rescheduleTsukimairiReminders();
     });
@@ -72,7 +78,7 @@ export function useTsukimairiReminderSync(
   // 閉じていたアプリを通知で開いたとき、画面の準備ができてから 1 度だけ
   const handledColdStart = useRef(false);
   useEffect(() => {
-    if (!ready || handledColdStart.current) return;
+    if (!SUPPORTED || !ready || handledColdStart.current) return;
     handledColdStart.current = true;
     const target = targetOf(Notifications.getLastNotificationResponse());
     if (!target) return;
@@ -82,6 +88,7 @@ export function useTsukimairiReminderSync(
   }, [ready, navigation]);
 
   useEffect(() => {
+    if (!SUPPORTED) return;
     const sub = Notifications.addNotificationResponseReceivedListener(response => {
       const target = targetOf(response);
       if (target) openReminderTarget(navigation, target);
