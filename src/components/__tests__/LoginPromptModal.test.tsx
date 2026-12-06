@@ -36,7 +36,8 @@ describe('LoginPromptModal', () => {
   it('renders modal with login prompt text', () => {
     const { getByText } = render(<LoginPromptModal {...defaultProps} />);
     expect(getByText('ログインが必要です')).toBeTruthy();
-    expect(getByText('御朱印を記録するにはログインしてください')).toBeTruthy();
+    // なぜログインが要るのかを書く（写真と地図を保存するため）
+    expect(getByText('御朱印の写真と地図を保存するため、ログインをお願いしています')).toBeTruthy();
   });
 
   it('renders Google login button', () => {

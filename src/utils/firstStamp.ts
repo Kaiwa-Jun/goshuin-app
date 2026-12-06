@@ -40,6 +40,9 @@ export function nearestPrefecture(spots: Spot[], origin: Origin | null): string 
 
 export const FIRST_STAMP_CARD_TITLE = '参拝したら、写真1枚で\n日本地図に。';
 
+/** ログインしていない人に、撮る前にログインが要る理由を伝える一言（1.4.0） */
+export const FIRST_STAMP_CARD_LOGIN_NOTE = '写真と地図を保存するため、記録にはログインが要ります';
+
 /** 県が分からないとき（位置が取れない・近くに寺社が無い）は、どこかを名指さない */
 export function firstStampCardSubtitle(prefecture: string | null): string {
   return `撮ると、${prefecture ?? 'その県'}に色が差します`;

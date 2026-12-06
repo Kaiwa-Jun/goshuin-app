@@ -1,5 +1,6 @@
 import type { Spot } from '@/types/supabase';
 import {
+  FIRST_STAMP_CARD_LOGIN_NOTE,
   FIRST_STAMP_CARD_TITLE,
   NEARBY_LIMIT,
   NEARBY_MAX_KM,
@@ -105,6 +106,12 @@ describe('言葉', () => {
     expect(firstStampCardSubtitle('京都府')).toBe('撮ると、京都府に色が差します');
     expect(firstStampCardSubtitle('北海道')).toBe('撮ると、北海道に色が差します');
     expect(firstStampCardSubtitle(null)).toBe('撮ると、その県に色が差します');
+  });
+
+  it('ログインしていない人には、撮る前にログインが要る理由を先に伝える', () => {
+    expect(FIRST_STAMP_CARD_LOGIN_NOTE).toBe(
+      '写真と地図を保存するため、記録にはログインが要ります'
+    );
   });
 
   it('あゆみの一言は、県が分からなければ日本地図', () => {
