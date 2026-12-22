@@ -96,6 +96,51 @@ describe('SpotSelector', () => {
   });
 });
 
+/* 記録画面を開いた直後は、位置（最大 9 秒）と寺社の一覧を待っている。
+   その間に「候補が見つかりません」と出すと、載っている寺社まで「無い」と読める（1.4.1） */
+describe('寺社の一覧を待っている間・読み込めなかったとき', () => {
+  const base = {
+    selectedSpot: null,
+    nearbySpots: [],
+    searchQuery: '',
+    onSearchQueryChange: jest.fn(),
+    onSelectSpot: jest.fn(),
+    onResearch: jest.fn(),
+    error: null,
+  };
+  const open = (ui: ReturnType<typeof render>) =>
+    fireEvent(ui.getByPlaceholderText('スポット名で検索'), 'focus');
+
+  it('待っている間は「寺社を読み込んでいます…」を出し、「見つかりません」と言わない', () => {
+    const ui = render(<SpotSelector {...base} isLoading />);
+    open(ui);
+    expect(ui.getByText('寺社を読み込んでいます…')).toBeTruthy();
+    expect(ui.queryByText('候補が見つかりません')).toBeNull();
+  });
+
+  it('待っている間に名前を入れても「もっと探す」を出さない。読み終わったら出す', () => {
+    const ui = render(<SpotSelector {...base} searchQuery="大崎八幡宮" isLoading />);
+    open(ui);
+    expect(ui.getByText('寺社を読み込んでいます…')).toBeTruthy();
+    expect(ui.queryByTestId('spot-research')).toBeNull();
+
+    ui.rerender(<SpotSelector {...base} searchQuery="大崎八幡宮" isLoading={false} />);
+    expect(ui.queryByText('寺社を読み込んでいます…')).toBeNull();
+    expect(ui.getByTestId('spot-research')).toBeTruthy();
+  });
+
+  it('読み込めなかったときは、見つからないのではなく読み込めなかったと伝える。名前を入れていても出す', () => {
+    const ui = render(<SpotSelector {...base} loadFailed />);
+    open(ui);
+    expect(ui.getByText('寺社を読み込めませんでした。画面を開き直してください')).toBeTruthy();
+    expect(ui.queryByText('候補が見つかりません')).toBeNull();
+
+    ui.rerender(<SpotSelector {...base} searchQuery="大崎八幡宮" loadFailed />);
+    expect(ui.getByText('寺社を読み込めませんでした。画面を開き直してください')).toBeTruthy();
+    expect(ui.queryByTestId('spot-research')).toBeNull();
+  });
+});
+
 describe('都道府県の表示', () => {
   // 白山神社が4件、日枝神社が3件など、同名のスポットが 27 種 60 件ある。
   // 名前と距離だけでは、どの県のものか判別できない

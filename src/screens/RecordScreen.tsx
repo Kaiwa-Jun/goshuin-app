@@ -53,8 +53,15 @@ export function RecordScreen({ navigation, route }: Props) {
   const initialSpotId = route.params?.spotId;
   const { user } = useAuth();
   const { location, permissionStatus } = useLocation();
-  const { nearbySpots, filteredSpots, didYouMeanSpots, searchQuery, setSearchQuery } =
-    useNearbySpots();
+  const {
+    nearbySpots,
+    filteredSpots,
+    didYouMeanSpots,
+    isLoading: spotsLoading,
+    loadFailed: spotsLoadFailed,
+    searchQuery,
+    setSearchQuery,
+  } = useNearbySpots();
   // 距離・手がかりは位置情報が許可されているときだけ（未許可でも useLocation は仙台を返す）
   const granted = permissionStatus === 'granted';
   const { takePhoto, pickFromLibrary } = usePhotoPicker();
@@ -355,6 +362,8 @@ export function RecordScreen({ navigation, route }: Props) {
               didYouMeanSpots={didYouMeanSpots}
               showDistance={granted}
               onResearch={handleResearch}
+              isLoading={spotsLoading}
+              loadFailed={spotsLoadFailed}
             />
           </View>
 

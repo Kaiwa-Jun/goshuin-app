@@ -82,12 +82,16 @@ let mockSearchQuery = '';
 const defaultSpotList = () => [{ spot: fakeSpot, distanceKm: 1.2 }];
 let mockNearbyList = defaultSpotList();
 let mockFilteredList = defaultSpotList();
+// 一覧を待っている・読み込めなかった（1.4.1）。上書きしたら戻す
+let mockSpotsLoading = false;
+let mockSpotsLoadFailed = false;
 jest.mock('@hooks/useNearbySpots', () => ({
   useNearbySpots: () => ({
     nearbySpots: [...mockNearbyList],
     filteredSpots: [...mockFilteredList],
     didYouMeanSpots: [],
-    isLoading: false,
+    isLoading: mockSpotsLoading,
+    loadFailed: mockSpotsLoadFailed,
     error: null,
     searchQuery: mockSearchQuery,
     setSearchQuery: jest.fn(),
@@ -2179,5 +2183,36 @@ describe('レビュー依頼の印を消す（Issue #288）', () => {
     render(<RecordScreen navigation={mockNavigation} route={mockRoute} />);
 
     expect(takeRecordCompleted()).toBeNull();
+  });
+});
+
+describe('寺社の一覧を待っている間・読み込めなかったとき（1.4.1）', () => {
+  beforeEach(() => {
+    mockFormState = { ...mockFormState, selectedSpot: null } as typeof mockFormState;
+    mockNearbyList = [];
+    mockFilteredList = [];
+  });
+  afterEach(() => {
+    mockSpotsLoading = false;
+    mockSpotsLoadFailed = false;
+    mockNearbyList = defaultSpotList();
+    mockFilteredList = defaultSpotList();
+  });
+
+  it('待っている間は「見つかりません」と言わない', async () => {
+    mockSpotsLoading = true;
+    const ui = render(<RecordScreen navigation={mockNavigation} route={mockRoute} />);
+    await act(async () => {});
+    fireEvent(ui.getByPlaceholderText('スポット名で検索'), 'focus');
+    expect(ui.getByText('寺社を読み込んでいます…')).toBeTruthy();
+    expect(ui.queryByText('候補が見つかりません')).toBeNull();
+  });
+
+  it('読み込めなかったことを伝える', async () => {
+    mockSpotsLoadFailed = true;
+    const ui = render(<RecordScreen navigation={mockNavigation} route={mockRoute} />);
+    await act(async () => {});
+    fireEvent(ui.getByPlaceholderText('スポット名で検索'), 'focus');
+    expect(ui.getByText('寺社を読み込めませんでした。画面を開き直してください')).toBeTruthy();
   });
 });

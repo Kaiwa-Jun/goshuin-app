@@ -14,6 +14,8 @@ export interface UseNearbySpotsReturn {
   nearbySpots: SpotWithDistance[];
   isLoading: boolean;
   error: string | null;
+  /** 寺社の一覧が読めなかった。位置だけが取れなかったときは立てない（1.4.1） */
+  loadFailed: boolean;
   searchQuery: string;
   setSearchQuery: (q: string) => void;
   filteredSpots: SpotWithDistance[];
@@ -56,6 +58,7 @@ export function useNearbySpots(): UseNearbySpotsReturn {
     didYouMeanSpots,
     isLoading,
     error,
+    loadFailed: spotsError !== null,
     searchQuery,
     setSearchQuery,
     filteredSpots,

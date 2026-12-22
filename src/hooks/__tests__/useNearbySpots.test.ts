@@ -1,4 +1,5 @@
 import { renderHook, act } from '@testing-library/react-native';
+import { PermissionStatus } from 'expo-location';
 import { useNearbySpots } from '@hooks/useNearbySpots';
 import { useLocation } from '@hooks/useLocation';
 import { useSpots } from '@hooks/useSpots';
@@ -216,5 +217,23 @@ describe('useNearbySpots', () => {
     act(() => result.current.setSearchQuery('鹿島台'));
     expect(result.current.filteredSpots.map(i => i.spot.id)).toEqual(['mine']);
     expect(result.current.didYouMeanSpots.map(i => i.spot.id)).toEqual(['kashima']);
+  });
+
+  it('寺社の一覧が読めなかったときだけ loadFailed。位置が取れないだけでは立てない', () => {
+    const location = { latitude: 38.2682, longitude: 140.8694 };
+    mockUseLocation.mockReturnValue({
+      location,
+      isLoading: false,
+      error: 'Location timed out',
+      permissionStatus: PermissionStatus.GRANTED,
+      refreshLocation: jest.fn(),
+    });
+    mockUseSpots.mockReturnValue({ spots: [], allSpots: [], isLoading: false, error: null });
+    const { result, rerender } = renderHook(() => useNearbySpots());
+    expect(result.current.loadFailed).toBe(false);
+
+    mockUseSpots.mockReturnValue({ spots: [], allSpots: [], isLoading: false, error: 'offline' });
+    rerender({});
+    expect(result.current.loadFailed).toBe(true);
   });
 });
