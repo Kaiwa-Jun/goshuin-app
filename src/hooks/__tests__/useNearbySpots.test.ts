@@ -236,4 +236,24 @@ describe('useNearbySpots', () => {
     rerender({});
     expect(result.current.loadFailed).toBe(true);
   });
+
+  // useLocation は未許可でも失敗でも DEFAULT_LOCATION（仙台）を返す。それを「今いる所」として渡さない
+  it.each([
+    ['許可されて取れた', PermissionStatus.GRANTED, null, true],
+    ['許可されたが取れなかった', PermissionStatus.GRANTED, 'Location timed out', false],
+    ['許可していない', PermissionStatus.DENIED, null, false],
+    ['まだ聞いていない', PermissionStatus.UNDETERMINED, null, false],
+  ])('%s ときの userLocation', (_, permissionStatus, error, known) => {
+    const location = { latitude: 38.2682, longitude: 140.8694 };
+    mockUseLocation.mockReturnValue({
+      location,
+      isLoading: false,
+      error,
+      permissionStatus,
+      refreshLocation: jest.fn(),
+    });
+    mockUseSpots.mockReturnValue({ spots: [], allSpots: [], isLoading: false, error: null });
+    const { result } = renderHook(() => useNearbySpots());
+    expect(result.current.userLocation).toEqual(known ? location : null);
+  });
 });

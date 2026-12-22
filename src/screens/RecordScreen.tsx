@@ -26,7 +26,6 @@ import { DEFAULT_LOCATION } from '@utils/geo';
 import { usePhotoPicker } from '@hooks/usePhotoPicker';
 import { useRecordForm } from '@hooks/useRecordForm';
 import { useNearbySpots } from '@hooks/useNearbySpots';
-import { useLocation } from '@hooks/useLocation';
 import { formatJapaneseEraDate } from '@utils/japaneseEra';
 import { toLocalDateString } from '@utils/localDate';
 import { pickAutoSelectableSpot } from '@utils/autoSelectSpot';
@@ -52,25 +51,23 @@ type Props = RootStackScreenProps<'Record'>;
 export function RecordScreen({ navigation, route }: Props) {
   const initialSpotId = route.params?.spotId;
   const { user } = useAuth();
-  const { location, permissionStatus } = useLocation();
   const {
     nearbySpots,
     filteredSpots,
     didYouMeanSpots,
     isLoading: spotsLoading,
     loadFailed: spotsLoadFailed,
+    userLocation,
     searchQuery,
     setSearchQuery,
   } = useNearbySpots();
-  // 距離・手がかりは位置情報が許可されているときだけ（未許可でも useLocation は仙台を返す）
-  const granted = permissionStatus === 'granted';
   const { takePhoto, pickFromLibrary } = usePhotoPicker();
 
-  // 境内にいるときだけ最寄りを既定選択する。位置情報が未許可でも useLocation は
-  // DEFAULT_LOCATION（仙台）を返すため、許可状態のガードは必須（S-4）
+  // 境内にいるときだけ最寄りを既定選択する。今いる所が分からないときの一覧は
+  // DEFAULT_LOCATION（仙台）からの順なので、ガードは必須（S-4）
   const autoSelectableSpot = useMemo(
-    () => pickAutoSelectableSpot(nearbySpots, permissionStatus),
-    [nearbySpots, permissionStatus]
+    () => pickAutoSelectableSpot(nearbySpots, userLocation !== null),
+    [nearbySpots, userLocation]
   );
 
   const form = useRecordForm(initialSpotId ? { initialSpotId } : { autoSelectableSpot });
@@ -360,7 +357,7 @@ export function RecordScreen({ navigation, route }: Props) {
               error={form.spotError}
               isAutoSelected={form.isSpotAutoSelected}
               didYouMeanSpots={didYouMeanSpots}
-              showDistance={granted}
+              showDistance={userLocation !== null}
               onResearch={handleResearch}
               isLoading={spotsLoading}
               loadFailed={spotsLoadFailed}
@@ -494,7 +491,7 @@ export function RecordScreen({ navigation, route }: Props) {
 
       <SpotResearchSheet
         state={spotAdd.state}
-        userLocation={granted ? location : null}
+        userLocation={userLocation}
         recentPrefectures={recentPrefectures}
         onClose={spotAdd.close}
         onPick={spotAdd.pick}
@@ -506,7 +503,7 @@ export function RecordScreen({ navigation, route }: Props) {
       <SpotPlacePicker
         visible={spotAdd.state.placing}
         initialName={spotAdd.state.name}
-        initialCenter={(granted && location) || DEFAULT_LOCATION}
+        initialCenter={userLocation ?? DEFAULT_LOCATION}
         saving={spotAdd.state.status === 'saving'}
         saveFailed={spotAdd.state.saveFailed}
         onBack={spotAdd.close}

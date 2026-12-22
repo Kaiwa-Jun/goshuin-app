@@ -407,3 +407,41 @@ describe('SpotSelector — もっと探す・もしかして', () => {
     expect(onSelectSpot).toHaveBeenCalledWith(kashima);
   });
 });
+
+/* 位置が分からないとき、一覧は仙台からの順で来る。それを「近くの寺社」として
+   うその距離つきで並べない（1.4.1） */
+describe('今いる所が分からないとき（showDistance={false}）', () => {
+  const base = {
+    selectedSpot: null,
+    nearbySpots,
+    onSearchQueryChange: jest.fn(),
+    onSelectSpot: jest.fn(),
+    error: null,
+    showDistance: false,
+  };
+  const open = (ui: ReturnType<typeof render>) =>
+    fireEvent(ui.getByPlaceholderText('スポット名で検索'), 'focus');
+
+  it.each(['', '  '])('名前を入れる前（%j）は寺社を並べず、名前で探せることを伝える', query => {
+    const ui = render(<SpotSelector {...base} searchQuery={query} />);
+    open(ui);
+    expect(ui.getByText('寺社の名前を入れると、全国から探せます')).toBeTruthy();
+    expect(ui.queryByText('仙台東照宮')).toBeNull();
+    expect(ui.queryByText('候補が見つかりません')).toBeNull();
+  });
+
+  it('名前を入れたら候補を出す。距離は出さない', () => {
+    const ui = render(<SpotSelector {...base} searchQuery="東照宮" />);
+    open(ui);
+    expect(ui.getByText('仙台東照宮')).toBeTruthy();
+    expect(ui.queryAllByText(/km$/)).toHaveLength(0);
+  });
+
+  it('待っている間・読み込めなかったときは、そちらを先に伝える', () => {
+    const ui = render(<SpotSelector {...base} nearbySpots={[]} searchQuery="" isLoading />);
+    open(ui);
+    expect(ui.getByText('寺社を読み込んでいます…')).toBeTruthy();
+    ui.rerender(<SpotSelector {...base} nearbySpots={[]} searchQuery="" loadFailed />);
+    expect(ui.getByText('寺社を読み込めませんでした。画面を開き直してください')).toBeTruthy();
+  });
+});

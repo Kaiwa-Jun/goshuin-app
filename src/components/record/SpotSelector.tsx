@@ -26,7 +26,10 @@ interface SpotSelectorProps {
   isAutoSelected?: boolean;
   /** 似た名前の寺社（「もしかして」。Issue #248） */
   didYouMeanSpots?: SpotWithDistance[];
-  /** 距離を出してよいか（位置情報が許可されているときだけ） */
+  /**
+   * 距離を出してよいか（今いる所が分かるときだけ）。false のとき一覧は近い順ではないので、
+   * 名前を入れるまで並べない（1.4.1）
+   */
   showDistance?: boolean;
   /** 「〇〇を調べて追加」。無ければ行を出さない */
   onResearch?: (name: string) => void;
@@ -61,11 +64,14 @@ export function SpotSelector({
   // 一覧が無いうちは出さない。載っている寺社まで「地図にない」ものとして探させてしまう（1.4.1）
   const listReady = !isLoading && !loadFailed;
   const canResearch = listReady && !!onResearch && query.length >= RESEARCH_MIN_CHARS;
+  const needsName = !showDistance && query.length === 0;
   const emptyMessage = isLoading
     ? '寺社を読み込んでいます…'
     : loadFailed
       ? '寺社を読み込めませんでした。画面を開き直してください'
-      : '候補が見つかりません';
+      : needsName
+        ? '寺社の名前を入れると、全国から探せます'
+        : '候補が見つかりません';
   // 「ほかの」は一覧に見えている同じ名前の寺社を指す。「もしかして」は数えない
   const hasSameName = nearbySpots.some(
     i => normalizeSpotName(i.spot.name) === normalizeSpotName(query)
@@ -126,7 +132,7 @@ export function SpotSelector({
       {showDropdown && (
         <View style={styles.dropdown}>
           <FlatList
-            data={nearbySpots}
+            data={needsName ? [] : nearbySpots}
             keyExtractor={item => item.spot.id}
             keyboardShouldPersistTaps="handled"
             style={styles.list}
@@ -149,7 +155,9 @@ export function SpotSelector({
                     {item.spot.prefecture}
                   </Text>
                 )}
-                <Text style={styles.distance}>{item.distanceKm.toFixed(1)}km</Text>
+                {showDistance && (
+                  <Text style={styles.distance}>{item.distanceKm.toFixed(1)}km</Text>
+                )}
               </TouchableOpacity>
             )}
             ListEmptyComponent={
