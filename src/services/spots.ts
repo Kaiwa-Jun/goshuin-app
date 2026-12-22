@@ -22,8 +22,8 @@ export async function fetchAllActiveSpots(): Promise<Spot[]> {
       .range(from, from + SPOTS_PAGE_SIZE - 1);
 
     if (error) {
-      console.warn('fetchAllActiveSpots error:', error.message);
-      return [];
+      // 空の一覧にすると「寺社が無い」と区別できない。呼び出し側（useSpots）が error にする
+      throw new Error(error.message);
     }
 
     const batch = (data ?? []) as Spot[];

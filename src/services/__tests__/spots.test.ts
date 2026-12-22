@@ -252,28 +252,20 @@ describe('spots service', () => {
       expect(mockOrder).toHaveBeenCalledWith('id', { ascending: true });
     });
 
-    it('1ページ目でエラーが返った場合、console.warn を呼び空配列を返す', async () => {
-      const warnSpy = jest.spyOn(console, 'warn').mockImplementation(() => {});
+    // 空の一覧で返すと「寺社が無い」と「読めなかった」を区別できず、
+    // 記録画面が「候補が見つかりません」と出してしまう（1.4.1）
+    it('1ページ目でエラーが返ったら、空の一覧にせず投げる', async () => {
       mockRange.mockReturnValueOnce({ data: null, error: { message: 'DB error' } });
 
-      const result = await fetchAllActiveSpots();
-
-      expect(warnSpy).toHaveBeenCalled();
-      expect(result).toEqual([]);
-      warnSpy.mockRestore();
+      await expect(fetchAllActiveSpots()).rejects.toThrow('DB error');
     });
 
-    it('2ページ目でエラーが返った場合も、部分結果を返さず空配列を返す', async () => {
-      const warnSpy = jest.spyOn(console, 'warn').mockImplementation(() => {});
+    it('2ページ目でエラーが返ったら、部分結果を返さず投げる', async () => {
       mockRange
         .mockReturnValueOnce({ data: makeSpots(1000), error: null })
         .mockReturnValueOnce({ data: null, error: { message: 'DB error' } });
 
-      const result = await fetchAllActiveSpots();
-
-      expect(warnSpy).toHaveBeenCalled();
-      expect(result).toEqual([]);
-      warnSpy.mockRestore();
+      await expect(fetchAllActiveSpots()).rejects.toThrow('DB error');
     });
   });
 });

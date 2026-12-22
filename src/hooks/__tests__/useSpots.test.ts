@@ -55,6 +55,29 @@ describe('useSpots', () => {
     expect(mockFetchAllActiveSpots).not.toHaveBeenCalled();
   });
 
+  // 一覧の控えは端末に持っていない。読み直しに失敗したら前と同じく空になり、加えて error が立つ
+  it('読めたあとの読み直しに失敗したら、空になって error が立つ。次に読めたら元に戻る', async () => {
+    mockFetchAllActiveSpots
+      .mockResolvedValueOnce([makeFakeSpot()])
+      .mockRejectedValueOnce(new Error('Network request failed'))
+      .mockResolvedValueOnce([makeFakeSpot()]);
+    const { result, rerender } = renderHook(
+      ({ latitude }: { latitude: number }) => useSpots({ latitude, longitude: 140.8694 }),
+      { initialProps: { latitude: 38.1 } }
+    );
+    await waitFor(() => expect(result.current.spots).toHaveLength(1));
+    expect(result.current.error).toBeNull();
+
+    rerender({ latitude: 38.2 });
+    await waitFor(() => expect(result.current.error).toBe('Network request failed'));
+    expect(result.current.spots).toEqual([]);
+    expect(result.current.isLoading).toBe(false);
+
+    rerender({ latitude: 38.3 });
+    await waitFor(() => expect(result.current.spots).toHaveLength(1));
+    expect(result.current.error).toBeNull();
+  });
+
   it('filters by visited when filterMode is visited', async () => {
     const spots = [
       makeFakeSpot({ id: 'spot-1' }),
