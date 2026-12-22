@@ -1,4 +1,5 @@
 import { renderHook, act } from '@testing-library/react-native';
+import { PermissionStatus } from 'expo-location';
 import { useNearbySpots } from '@hooks/useNearbySpots';
 import { useLocation } from '@hooks/useLocation';
 import { useSpots } from '@hooks/useSpots';
@@ -216,5 +217,43 @@ describe('useNearbySpots', () => {
     act(() => result.current.setSearchQuery('鹿島台'));
     expect(result.current.filteredSpots.map(i => i.spot.id)).toEqual(['mine']);
     expect(result.current.didYouMeanSpots.map(i => i.spot.id)).toEqual(['kashima']);
+  });
+
+  it('寺社の一覧が読めなかったときだけ loadFailed。位置が取れないだけでは立てない', () => {
+    const location = { latitude: 38.2682, longitude: 140.8694 };
+    mockUseLocation.mockReturnValue({
+      location,
+      isLoading: false,
+      error: 'Location timed out',
+      permissionStatus: PermissionStatus.GRANTED,
+      refreshLocation: jest.fn(),
+    });
+    mockUseSpots.mockReturnValue({ spots: [], allSpots: [], isLoading: false, error: null });
+    const { result, rerender } = renderHook(() => useNearbySpots());
+    expect(result.current.loadFailed).toBe(false);
+
+    mockUseSpots.mockReturnValue({ spots: [], allSpots: [], isLoading: false, error: 'offline' });
+    rerender({});
+    expect(result.current.loadFailed).toBe(true);
+  });
+
+  // useLocation は未許可でも失敗でも DEFAULT_LOCATION（仙台）を返す。それを「今いる所」として渡さない
+  it.each([
+    ['許可されて取れた', PermissionStatus.GRANTED, null, true],
+    ['許可されたが取れなかった', PermissionStatus.GRANTED, 'Location timed out', false],
+    ['許可していない', PermissionStatus.DENIED, null, false],
+    ['まだ聞いていない', PermissionStatus.UNDETERMINED, null, false],
+  ])('%s ときの userLocation', (_, permissionStatus, error, known) => {
+    const location = { latitude: 38.2682, longitude: 140.8694 };
+    mockUseLocation.mockReturnValue({
+      location,
+      isLoading: false,
+      error,
+      permissionStatus,
+      refreshLocation: jest.fn(),
+    });
+    mockUseSpots.mockReturnValue({ spots: [], allSpots: [], isLoading: false, error: null });
+    const { result } = renderHook(() => useNearbySpots());
+    expect(result.current.userLocation).toEqual(known ? location : null);
   });
 });

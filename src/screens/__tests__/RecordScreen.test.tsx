@@ -82,12 +82,20 @@ let mockSearchQuery = '';
 const defaultSpotList = () => [{ spot: fakeSpot, distanceKm: 1.2 }];
 let mockNearbyList = defaultSpotList();
 let mockFilteredList = defaultSpotList();
+// 一覧を待っている・読み込めなかった（1.4.1）。上書きしたら戻す
+let mockSpotsLoading = false;
+let mockSpotsLoadFailed = false;
+// 今いる所。分からなければ null
+const defaultUserLocation = { latitude: 38.27, longitude: 140.86 };
+let mockUserLocation: typeof defaultUserLocation | null = defaultUserLocation;
 jest.mock('@hooks/useNearbySpots', () => ({
   useNearbySpots: () => ({
     nearbySpots: [...mockNearbyList],
     filteredSpots: [...mockFilteredList],
     didYouMeanSpots: [],
-    isLoading: false,
+    isLoading: mockSpotsLoading,
+    loadFailed: mockSpotsLoadFailed,
+    userLocation: mockUserLocation,
     error: null,
     searchQuery: mockSearchQuery,
     setSearchQuery: jest.fn(),
@@ -96,14 +104,6 @@ jest.mock('@hooks/useNearbySpots', () => ({
 
 jest.mock('@hooks/useAuth', () => ({
   useAuth: () => ({ user: { id: 'user-1' }, isAuthenticated: true }),
-}));
-
-jest.mock('@hooks/useLocation', () => ({
-  useLocation: () => ({
-    location: { latitude: 38.27, longitude: 140.86 },
-    isLoading: false,
-    error: null,
-  }),
 }));
 
 jest.mock('expo-image-picker', () => ({
@@ -2179,5 +2179,68 @@ describe('レビュー依頼の印を消す（Issue #288）', () => {
     render(<RecordScreen navigation={mockNavigation} route={mockRoute} />);
 
     expect(takeRecordCompleted()).toBeNull();
+  });
+});
+
+describe('寺社の一覧を待っている間・読み込めなかったとき（1.4.1）', () => {
+  beforeEach(() => {
+    mockFormState = { ...mockFormState, selectedSpot: null } as typeof mockFormState;
+    mockNearbyList = [];
+    mockFilteredList = [];
+  });
+  afterEach(() => {
+    mockSpotsLoading = false;
+    mockSpotsLoadFailed = false;
+    mockNearbyList = defaultSpotList();
+    mockFilteredList = defaultSpotList();
+  });
+
+  it('待っている間は「見つかりません」と言わない', async () => {
+    mockSpotsLoading = true;
+    const ui = render(<RecordScreen navigation={mockNavigation} route={mockRoute} />);
+    await act(async () => {});
+    fireEvent(ui.getByPlaceholderText('スポット名で検索'), 'focus');
+    expect(ui.getByText('寺社を読み込んでいます…')).toBeTruthy();
+    expect(ui.queryByText('候補が見つかりません')).toBeNull();
+  });
+
+  it('読み込めなかったことを伝える', async () => {
+    mockSpotsLoadFailed = true;
+    const ui = render(<RecordScreen navigation={mockNavigation} route={mockRoute} />);
+    await act(async () => {});
+    fireEvent(ui.getByPlaceholderText('スポット名で検索'), 'focus');
+    expect(ui.getByText('寺社を読み込めませんでした。画面を開き直してください')).toBeTruthy();
+  });
+});
+
+describe('今いる所が分からないとき（1.4.1）', () => {
+  beforeEach(() => {
+    mockFormState = { ...mockFormState, selectedSpot: null } as typeof mockFormState;
+  });
+  afterEach(() => {
+    mockUserLocation = defaultUserLocation;
+    mockSearchQuery = '';
+  });
+
+  it('近くの寺社として並べず、距離も出さない。名前を入れると候補が出る', async () => {
+    mockUserLocation = null;
+    const ui = render(<RecordScreen navigation={mockNavigation} route={mockRoute} />);
+    await act(async () => {});
+    fireEvent(ui.getByPlaceholderText('スポット名で検索'), 'focus');
+    expect(ui.getByText('寺社の名前を入れると、全国から探せます')).toBeTruthy();
+    expect(ui.queryByText(fakeSpot.name)).toBeNull();
+
+    mockSearchQuery = fakeSpot.name;
+    ui.rerender(<RecordScreen navigation={mockNavigation} route={mockRoute} />);
+    expect(ui.getByText(fakeSpot.name)).toBeTruthy();
+    expect(ui.queryByText('1.2km')).toBeNull();
+  });
+
+  it('分かるときは今までどおり距離つきで並べる', async () => {
+    const ui = render(<RecordScreen navigation={mockNavigation} route={mockRoute} />);
+    await act(async () => {});
+    fireEvent(ui.getByPlaceholderText('スポット名で検索'), 'focus');
+    expect(ui.getByText(fakeSpot.name)).toBeTruthy();
+    expect(ui.getByText('1.2km')).toBeTruthy();
   });
 });

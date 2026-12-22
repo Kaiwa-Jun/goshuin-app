@@ -26,10 +26,17 @@ interface SpotSelectorProps {
   isAutoSelected?: boolean;
   /** 似た名前の寺社（「もしかして」。Issue #248） */
   didYouMeanSpots?: SpotWithDistance[];
-  /** 距離を出してよいか（位置情報が許可されているときだけ） */
+  /**
+   * 距離を出してよいか（今いる所が分かるときだけ）。false のとき一覧は近い順ではないので、
+   * 名前を入れるまで並べない（1.4.1）
+   */
   showDistance?: boolean;
   /** 「〇〇を調べて追加」。無ければ行を出さない */
   onResearch?: (name: string) => void;
+  /** 位置と寺社の一覧を待っている間。「見つかりません」と言い切らない（1.4.1） */
+  isLoading?: boolean;
+  /** 寺社の一覧が読めなかった（1.4.1） */
+  loadFailed?: boolean;
 }
 
 /** 「調べて追加」を出すのは2文字から */
@@ -46,13 +53,25 @@ export function SpotSelector({
   didYouMeanSpots = [],
   showDistance = true,
   onResearch,
+  isLoading = false,
+  loadFailed = false,
 }: SpotSelectorProps) {
   const [showDropdown, setShowDropdown] = useState(false);
 
   const query = searchQuery.trim();
   // 同じ名前の寺社が一覧にあっても出す。そのときは「ほかの〇〇」（Issue #278。#248 の D-10 を変えた）。
   // 画面の言葉は「探す」にそろえる（#278 D-13。「調べて追加」はデータを足す側の言葉）
-  const canResearch = !!onResearch && query.length >= RESEARCH_MIN_CHARS;
+  // 一覧が無いうちは出さない。載っている寺社まで「地図にない」ものとして探させてしまう（1.4.1）
+  const listReady = !isLoading && !loadFailed;
+  const canResearch = listReady && !!onResearch && query.length >= RESEARCH_MIN_CHARS;
+  const needsName = !showDistance && query.length === 0;
+  const emptyMessage = isLoading
+    ? '寺社を読み込んでいます…'
+    : loadFailed
+      ? '寺社を読み込めませんでした。画面を開き直してください'
+      : needsName
+        ? '寺社の名前を入れると、全国から探せます'
+        : '候補が見つかりません';
   // 「ほかの」は一覧に見えている同じ名前の寺社を指す。「もしかして」は数えない
   const hasSameName = nearbySpots.some(
     i => normalizeSpotName(i.spot.name) === normalizeSpotName(query)
@@ -113,7 +132,7 @@ export function SpotSelector({
       {showDropdown && (
         <View style={styles.dropdown}>
           <FlatList
-            data={nearbySpots}
+            data={needsName ? [] : nearbySpots}
             keyExtractor={item => item.spot.id}
             keyboardShouldPersistTaps="handled"
             style={styles.list}
@@ -136,13 +155,15 @@ export function SpotSelector({
                     {item.spot.prefecture}
                   </Text>
                 )}
-                <Text style={styles.distance}>{item.distanceKm.toFixed(1)}km</Text>
+                {showDistance && (
+                  <Text style={styles.distance}>{item.distanceKm.toFixed(1)}km</Text>
+                )}
               </TouchableOpacity>
             )}
             ListEmptyComponent={
               canResearch || didYouMeanSpots.length > 0 ? null : (
                 <View style={styles.emptyContainer}>
-                  <Text style={styles.emptyText}>候補が見つかりません</Text>
+                  <Text style={styles.emptyText}>{emptyMessage}</Text>
                 </View>
               )
             }

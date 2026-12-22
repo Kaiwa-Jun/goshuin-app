@@ -1,4 +1,5 @@
 import { useState, useMemo } from 'react';
+import { PermissionStatus } from 'expo-location';
 import { useLocation } from '@hooks/useLocation';
 import { useSpots } from '@hooks/useSpots';
 import { calculateDistance } from '@utils/geo';
@@ -14,6 +15,13 @@ export interface UseNearbySpotsReturn {
   nearbySpots: SpotWithDistance[];
   isLoading: boolean;
   error: string | null;
+  /** 寺社の一覧が読めなかった。位置だけが取れなかったときは立てない（1.4.1） */
+  loadFailed: boolean;
+  /**
+   * 端末の位置。分からなければ null（1.4.1）。null のとき一覧の並びと距離は仙台からのもの
+   * （useLocation は未許可でも失敗でも DEFAULT_LOCATION を返す）なので、「近い」として見せない
+   */
+  userLocation: { latitude: number; longitude: number } | null;
   searchQuery: string;
   setSearchQuery: (q: string) => void;
   filteredSpots: SpotWithDistance[];
@@ -22,12 +30,19 @@ export interface UseNearbySpotsReturn {
 }
 
 export function useNearbySpots(): UseNearbySpotsReturn {
-  const { location, isLoading: locationLoading, error: locationError } = useLocation();
+  const {
+    location,
+    isLoading: locationLoading,
+    error: locationError,
+    permissionStatus,
+  } = useLocation();
   const { spots, isLoading: spotsLoading, error: spotsError } = useSpots(location, 'all');
   const [searchQuery, setSearchQuery] = useState('');
 
   const isLoading = locationLoading || spotsLoading;
   const error = locationError || spotsError;
+  const userLocation =
+    permissionStatus === PermissionStatus.GRANTED && locationError === null ? location : null;
 
   const nearbySpots = useMemo(() => {
     if (!location || spots.length === 0) return [];
@@ -56,6 +71,8 @@ export function useNearbySpots(): UseNearbySpotsReturn {
     didYouMeanSpots,
     isLoading,
     error,
+    loadFailed: spotsError !== null,
+    userLocation,
     searchQuery,
     setSearchQuery,
     filteredSpots,

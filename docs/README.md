@@ -23,6 +23,7 @@ docs/
 │   ├── release-guide.md       # App Store / Google Play リリース手順
 │   ├── store-account-setup.md # 開発者アカウントの確認・登録・EAS 連携手順
 │   ├── store-metadata.md      # ストア掲載メタデータ（確定版）
+│   ├── in-app-event.md        # App 内イベント（初詣）を出せるか・文と画像の案
 │   ├── roadmap.md             # ⚠ 旧ロードマップ（direction.md で置き換え済み）
 │   ├── growth-metrics-routine.md # ルーティンから growth-metrics（グロースの集計）を呼ぶ手順
 │   ├── ig-shrine-watch.md     # Instagram で関わってくれた寺社の公式を、アプリに足す（定期の確かめ・#330）
