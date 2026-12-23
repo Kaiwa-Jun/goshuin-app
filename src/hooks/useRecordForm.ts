@@ -60,7 +60,8 @@ interface UseRecordFormReturn {
   savedCount: number;
   submitError: string | null;
   selectSpot: (spot: Spot) => void;
-  addImages: (uris: string[]) => void;
+  /** `takenOn` は uris と同じ並びの撮影日。カメラで撮った写真には渡さない */
+  addImages: (uris: string[], takenOn?: (Date | null)[]) => void;
   removeImage: (index: number) => void;
   setVisitedAt: (date: Date) => void;
   setMemo: (text: string) => void;
@@ -77,7 +78,11 @@ export function useRecordForm(params?: UseRecordFormParams): UseRecordFormReturn
   const [selectedSpot, setSelectedSpot] = useState<Spot | null>(null);
   const [isSpotAutoSelected, setIsSpotAutoSelected] = useState(false);
   const [imageUris, setImageUris] = useState<string[]>([]);
-  const [visitedAt, setVisitedAt] = useState<Date>(new Date());
+  const [today, setToday] = useState<Date>(new Date());
+  /** 利用者が自分で選んだ訪問日。あれば写真の撮影日より優先する */
+  const [chosenDate, setChosenDate] = useState<Date | null>(null);
+  /** 写真の URI → 撮影日。読めた写真だけ入る */
+  const [takenDates, setTakenDates] = useState<Record<string, Date>>({});
   const [memo, setMemo] = useState('');
   const [spotError, setSpotError] = useState<string | null>(null);
   const [imageError, setImageError] = useState<string | null>(null);
@@ -86,6 +91,10 @@ export function useRecordForm(params?: UseRecordFormParams): UseRecordFormReturn
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [savedCount, setSavedCount] = useState(0);
   const [submitError, setSubmitError] = useState<string | null>(null);
+
+  // 昔の写真をまとめて取り込む人が、1枚ごとに日付を直さずに済むようにする
+  const datedUri = imageUris.find(uri => takenDates[uri]);
+  const visitedAt = chosenDate ?? (datedUri ? takenDates[datedUri] : today);
 
   useEffect(() => {
     if (params?.initialSpotId) {
@@ -127,10 +136,18 @@ export function useRecordForm(params?: UseRecordFormParams): UseRecordFormReturn
     setSpotError(null);
   }, []);
 
-  const addImages = useCallback((uris: string[]) => {
+  const addImages = useCallback((uris: string[], takenOn: (Date | null)[] = []) => {
     // 上限はピッカーの selectionLimit でも効かせているが、カメラからは1枚ずつ
     // 増えるのでここでも止める
     setImageUris(prev => [...prev, ...uris].slice(0, MAX_PHOTOS_PER_RECORD));
+    setTakenDates(prev => {
+      const next = { ...prev };
+      uris.forEach((uri, i) => {
+        const date = takenOn[i];
+        if (date) next[uri] = date;
+      });
+      return next;
+    });
     setImageError(null);
   }, []);
 
@@ -226,6 +243,8 @@ export function useRecordForm(params?: UseRecordFormParams): UseRecordFormReturn
       // 保存できた分をフォームから外す。残したままやり直させると同じ御朱印が2件できる
       if (failed.length > 0) {
         setImageUris(failed);
+        // 残った写真の撮影日に切り替わると、1回の参拝が2つの日付に分かれる
+        if (saved.length > 0) setChosenDate(visitedAt);
         setSubmitError(message!);
       }
 
@@ -254,7 +273,9 @@ export function useRecordForm(params?: UseRecordFormParams): UseRecordFormReturn
     setSelectedSpot(null);
     setIsSpotAutoSelected(false);
     setImageUris([]);
-    setVisitedAt(new Date());
+    setToday(new Date());
+    setChosenDate(null);
+    setTakenDates({});
     setMemo('');
     setIsPublic(defaultPublic);
     setSpotError(null);
@@ -279,7 +300,7 @@ export function useRecordForm(params?: UseRecordFormParams): UseRecordFormReturn
     selectSpot,
     addImages,
     removeImage,
-    setVisitedAt,
+    setVisitedAt: setChosenDate,
     setMemo,
     setIsPublic,
     validate,

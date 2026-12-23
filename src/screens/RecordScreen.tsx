@@ -297,8 +297,13 @@ export function RecordScreen({ navigation, route }: Props) {
   const handlePickFromLibrary = async () => {
     // selectionLimit: 0 は expo-image-picker では「無制限」の意味になる。
     // 残り0枚で呼ぶと上限が外れるので、リンク自体を出さない
-    const uris = await pickFromLibrary(remainingSlots);
-    if (uris.length > 0) form.addImages(uris);
+    const photos = await pickFromLibrary(remainingSlots);
+    if (photos.length > 0) {
+      form.addImages(
+        photos.map(photo => photo.uri),
+        photos.map(photo => photo.takenOn)
+      );
+    }
   };
 
   const handleDateChange = (_event: unknown, selectedDate?: Date) => {

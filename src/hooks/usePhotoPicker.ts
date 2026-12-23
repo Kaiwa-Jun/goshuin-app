@@ -1,6 +1,7 @@
 import { useCallback } from 'react';
 import { Alert, Linking } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
+import { photoTakenDate } from '@utils/photoTakenDate';
 
 const pickerOptions = {
   allowsEditing: false,
@@ -11,6 +12,12 @@ function describeError(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
+export interface PickedPhoto {
+  uri: string;
+  /** 撮影した日。読めなければ null */
+  takenOn: Date | null;
+}
+
 export interface UsePhotoPickerReturn {
   /** カメラを起動する。権限が無い / キャンセル / 失敗のときは null */
   takePhoto: () => Promise<string | null>;
@@ -18,7 +25,7 @@ export interface UsePhotoPickerReturn {
    * ギャラリーを開く。複数選べる。キャンセル / 失敗のときは空配列。
    * `limit` にはあと何枚入るかを渡す
    */
-  pickFromLibrary: (limit: number) => Promise<string[]>;
+  pickFromLibrary: (limit: number) => Promise<PickedPhoto[]>;
 }
 
 /**
@@ -55,15 +62,20 @@ export function usePhotoPicker(): UsePhotoPickerReturn {
     }
   }, []);
 
-  const pickFromLibrary = useCallback(async (limit: number): Promise<string[]> => {
+  const pickFromLibrary = useCallback(async (limit: number): Promise<PickedPhoto[]> => {
     try {
       const result = await ImagePicker.launchImageLibraryAsync({
         ...pickerOptions,
         allowsMultipleSelection: true,
         selectionLimit: limit,
+        exif: true,
       });
       if (result.canceled) return [];
-      return result.assets.map(asset => asset.uri);
+      // EXIF には位置なども入っている。日付だけ取り出し、残りはここで捨てる
+      return result.assets.map(asset => ({
+        uri: asset.uri,
+        takenOn: photoTakenDate(asset.exif),
+      }));
     } catch (error) {
       Alert.alert('写真を選べませんでした', describeError(error));
       return [];
