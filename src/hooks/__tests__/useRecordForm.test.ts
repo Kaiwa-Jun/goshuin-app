@@ -3,6 +3,7 @@ import { useRecordForm } from '@hooks/useRecordForm';
 import type { RecordSubmitResult, RecordField } from '@hooks/useRecordForm';
 import type { Spot, Stamp } from '@/types/supabase';
 import { MAX_PHOTOS_PER_RECORD } from '@/constants/record';
+import { toLocalDateString } from '@utils/localDate';
 
 const mockFetchSpotById = jest.fn();
 const mockUploadStampImage = jest.fn();
@@ -945,6 +946,107 @@ describe('最寄りスポットの既定選択（Issue #130 / S-4）', () => {
       });
 
       expect(mockCreateStamp.mock.calls[0][0].visitedAt).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+    });
+  });
+
+  describe('写真の撮影日を訪問日の初期値にする', () => {
+    const may3 = new Date(2024, 4, 3);
+    const june1 = new Date(2024, 5, 1);
+    const edited = new Date(2025, 0, 2);
+    const day = (d: Date) => toLocalDateString(d);
+    const today = () => day(new Date());
+
+    it('撮影日が読めた写真を選ぶと、訪問日がその日になる', () => {
+      const { result } = renderHook(() => useRecordForm());
+      act(() => result.current.addImages(['file:///a.jpg'], [may3]));
+      expect(day(result.current.visitedAt)).toBe('2024-05-03');
+    });
+
+    it('撮影日が読めなければ今日のまま（カメラで撮ったときも同じ）', () => {
+      const { result } = renderHook(() => useRecordForm());
+      act(() => result.current.addImages(['file:///a.jpg'], [null]));
+      act(() => result.current.addImages(['file:///camera.jpg']));
+      expect(day(result.current.visitedAt)).toBe(today());
+    });
+
+    it('複数枚なら、先に選んだ写真のうち日付が読めたものを使う', () => {
+      const { result } = renderHook(() => useRecordForm());
+      act(() =>
+        result.current.addImages(
+          ['file:///a.jpg', 'file:///b.jpg', 'file:///c.jpg'],
+          [null, may3, june1]
+        )
+      );
+      expect(day(result.current.visitedAt)).toBe('2024-05-03');
+    });
+
+    it('あとから写真を足しても、先に選んだ写真の日付のまま', () => {
+      const { result } = renderHook(() => useRecordForm());
+      act(() => result.current.addImages(['file:///a.jpg'], [may3]));
+      act(() => result.current.addImages(['file:///b.jpg'], [june1]));
+      expect(day(result.current.visitedAt)).toBe('2024-05-03');
+    });
+
+    it('間違えた写真を外して選び直すと、新しい写真の日付になる', () => {
+      const { result } = renderHook(() => useRecordForm());
+      act(() => result.current.addImages(['file:///a.jpg'], [may3]));
+      act(() => result.current.removeImage(0));
+      expect(day(result.current.visitedAt)).toBe(today());
+      act(() => result.current.addImages(['file:///b.jpg'], [june1]));
+      expect(day(result.current.visitedAt)).toBe('2024-06-01');
+    });
+
+    it('自分で日付を変えたあとは、写真を足しても外しても上書きしない', () => {
+      const { result } = renderHook(() => useRecordForm());
+      act(() => result.current.addImages(['file:///a.jpg'], [may3]));
+      act(() => result.current.setVisitedAt(edited));
+      act(() => result.current.addImages(['file:///b.jpg'], [june1]));
+      act(() => result.current.removeImage(0));
+      expect(day(result.current.visitedAt)).toBe('2025-01-02');
+    });
+
+    it('リセットすると今日に戻り、次の写真の日付がまた入る', () => {
+      const { result } = renderHook(() => useRecordForm());
+      act(() => result.current.addImages(['file:///a.jpg'], [may3]));
+      act(() => result.current.setVisitedAt(edited));
+      act(() => result.current.reset());
+      expect(day(result.current.visitedAt)).toBe(today());
+      act(() => result.current.addImages(['file:///b.jpg'], [june1]));
+      expect(day(result.current.visitedAt)).toBe('2024-06-01');
+    });
+
+    it('写真の日付で保存する', async () => {
+      mockUploadStampImage.mockResolvedValue('user-1/12345.jpg');
+      mockCreateStamp.mockResolvedValue(fakeStamp);
+      const { result } = renderHook(() => useRecordForm());
+      act(() => {
+        result.current.selectSpot(fakeSpot);
+        result.current.addImages(['file:///a.jpg'], [may3]);
+      });
+      await act(async () => {
+        await result.current.submit();
+      });
+      expect(mockCreateStamp).toHaveBeenCalledWith(
+        expect.objectContaining({ visitedAt: '2024-05-03' })
+      );
+    });
+
+    // 残った写真の撮影日に切り替わると、1回の参拝が2つの日付に分かれる
+    it('一部だけ保存できたとき、残りのやり直しも同じ日付のまま', async () => {
+      mockUploadStampImage
+        .mockResolvedValueOnce('user-1/a.jpg')
+        .mockRejectedValueOnce(new Error('network'));
+      mockCreateStamp.mockResolvedValue(fakeStamp);
+      const { result } = renderHook(() => useRecordForm());
+      act(() => {
+        result.current.selectSpot(fakeSpot);
+        result.current.addImages(['file:///a.jpg', 'file:///b.jpg'], [may3, june1]);
+      });
+      await act(async () => {
+        await result.current.submit();
+      });
+      expect(result.current.imageUris).toEqual(['file:///b.jpg']);
+      expect(day(result.current.visitedAt)).toBe('2024-05-03');
     });
   });
 });

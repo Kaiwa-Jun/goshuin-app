@@ -31,6 +31,8 @@ describe('usePhotoPicker', () => {
       const uri = await result.current.takePhoto();
 
       expect(mockLaunchCameraAsync).toHaveBeenCalled();
+      // 撮った写真は今日のものなので、EXIF は取らない
+      expect(mockLaunchCameraAsync.mock.calls[0][0]).not.toHaveProperty('exif');
       expect(uri).toBe('file:///photo.jpg');
     });
 
@@ -90,17 +92,17 @@ describe('usePhotoPicker', () => {
   });
 
   describe('pickFromLibrary', () => {
-    it('ギャラリーを開き、選んだ URI を返す', async () => {
+    it('ギャラリーを開き、選んだ写真を返す', async () => {
       mockLaunchImageLibraryAsync.mockResolvedValue({
         canceled: false,
         assets: [{ uri: 'file:///library.jpg' }],
       });
 
       const { result } = renderHook(() => usePhotoPicker());
-      const uris = await result.current.pickFromLibrary(MAX_PHOTOS_PER_RECORD);
+      const photos = await result.current.pickFromLibrary(MAX_PHOTOS_PER_RECORD);
 
       expect(mockLaunchImageLibraryAsync).toHaveBeenCalled();
-      expect(uris).toEqual(['file:///library.jpg']);
+      expect(photos).toEqual([{ uri: 'file:///library.jpg', takenOn: null }]);
     });
 
     // 1箇所で複数枚いただける寺社があるので、1枚ずつ登録させない（Issue #180）
@@ -111,9 +113,48 @@ describe('usePhotoPicker', () => {
       });
 
       const { result } = renderHook(() => usePhotoPicker());
-      const uris = await result.current.pickFromLibrary(MAX_PHOTOS_PER_RECORD);
+      const photos = await result.current.pickFromLibrary(MAX_PHOTOS_PER_RECORD);
 
-      expect(uris).toEqual(['file:///a.jpg', 'file:///b.jpg', 'file:///c.jpg']);
+      expect(photos.map(p => p.uri)).toEqual(['file:///a.jpg', 'file:///b.jpg', 'file:///c.jpg']);
+    });
+
+    it('撮影日が読めた写真には、その日付を付けて返す', async () => {
+      mockLaunchImageLibraryAsync.mockResolvedValue({
+        canceled: false,
+        assets: [
+          { uri: 'file:///a.jpg', exif: { DateTimeOriginal: '2024:05:03 00:10:00' } },
+          { uri: 'file:///b.jpg', exif: null },
+        ],
+      });
+
+      const { result } = renderHook(() => usePhotoPicker());
+      const photos = await result.current.pickFromLibrary(MAX_PHOTOS_PER_RECORD);
+
+      expect(mockLaunchImageLibraryAsync).toHaveBeenCalledWith(
+        expect.objectContaining({ exif: true })
+      );
+      expect(photos).toEqual([
+        { uri: 'file:///a.jpg', takenOn: new Date(2024, 4, 3) },
+        { uri: 'file:///b.jpg', takenOn: null },
+      ]);
+    });
+
+    // EXIF から使うのは日付だけ。位置や機種を画面側に渡さない
+    it('日付のほかの EXIF は返さない', async () => {
+      mockLaunchImageLibraryAsync.mockResolvedValue({
+        canceled: false,
+        assets: [
+          {
+            uri: 'file:///a.jpg',
+            exif: { DateTimeOriginal: '2024:05:03 10:00:00', GPSLatitude: 1, Make: 'Apple' },
+          },
+        ],
+      });
+
+      const { result } = renderHook(() => usePhotoPicker());
+      const photos = await result.current.pickFromLibrary(MAX_PHOTOS_PER_RECORD);
+
+      expect(Object.keys(photos[0]).sort()).toEqual(['takenOn', 'uri']);
     });
 
     // 上限が無いと、50枚選べてしまい中断手段のないアップロードが始まる
@@ -132,20 +173,20 @@ describe('usePhotoPicker', () => {
       mockLaunchImageLibraryAsync.mockResolvedValue({ canceled: true });
 
       const { result } = renderHook(() => usePhotoPicker());
-      const uris = await result.current.pickFromLibrary(MAX_PHOTOS_PER_RECORD);
+      const photos = await result.current.pickFromLibrary(MAX_PHOTOS_PER_RECORD);
 
-      expect(uris).toEqual([]);
+      expect(photos).toEqual([]);
     });
 
     it('ギャラリーが失敗したらエラー原文を Alert に出す', async () => {
       mockLaunchImageLibraryAsync.mockRejectedValue(new Error('library unavailable'));
 
       const { result } = renderHook(() => usePhotoPicker());
-      const uris = await result.current.pickFromLibrary(MAX_PHOTOS_PER_RECORD);
+      const photos = await result.current.pickFromLibrary(MAX_PHOTOS_PER_RECORD);
 
       const messages = (Alert.alert as jest.Mock).mock.calls.map(c => `${c[0]} ${c[1]}`).join('\n');
       expect(messages).toContain('library unavailable');
-      expect(uris).toEqual([]);
+      expect(photos).toEqual([]);
     });
   });
 });

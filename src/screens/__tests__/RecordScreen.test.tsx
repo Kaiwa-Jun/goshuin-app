@@ -688,7 +688,8 @@ describe('写真のカメラ直起動（Issue #130 / S-3）', () => {
 
   // C-6: モーダルを廃してもギャラリーに到達できる
   it('ギャラリーのリンクからライブラリを開ける', async () => {
-    mockPickFromLibrary.mockResolvedValue(['file:///library.jpg']);
+    const takenOn = new Date(2024, 4, 3);
+    mockPickFromLibrary.mockResolvedValue([{ uri: 'file:///library.jpg', takenOn }]);
 
     const { getByTestId } = render(<RecordScreen navigation={mockNavigation} route={mockRoute} />);
     fireEvent.press(getByTestId('pick-from-library'));
@@ -696,7 +697,7 @@ describe('写真のカメラ直起動（Issue #130 / S-3）', () => {
     await waitFor(() => {
       expect(mockPickFromLibrary).toHaveBeenCalledTimes(1);
     });
-    expect(mockAddImages).toHaveBeenCalledWith(['file:///library.jpg']);
+    expect(mockAddImages).toHaveBeenCalledWith(['file:///library.jpg'], [takenOn]);
   });
 
   it('ギャラリーの選択をキャンセルしたら写真を増やさない', async () => {
@@ -1469,13 +1470,20 @@ describe('複数枚をまとめて登録する（Issue #180）', () => {
   });
 
   it('選んだ複数枚をまとめてフォームに渡す', async () => {
-    mockPickFromLibrary.mockResolvedValue(['file:///b.jpg', 'file:///c.jpg']);
+    const takenOn = new Date(2024, 4, 3);
+    mockPickFromLibrary.mockResolvedValue([
+      { uri: 'file:///b.jpg', takenOn: null },
+      { uri: 'file:///c.jpg', takenOn },
+    ]);
 
     const { getByTestId } = render(<RecordScreen navigation={mockNavigation} route={mockRoute} />);
     fireEvent.press(getByTestId('pick-from-library'));
 
     await waitFor(() => {
-      expect(mockAddImages).toHaveBeenCalledWith(['file:///b.jpg', 'file:///c.jpg']);
+      expect(mockAddImages).toHaveBeenCalledWith(
+        ['file:///b.jpg', 'file:///c.jpg'],
+        [null, takenOn]
+      );
     });
   });
 
