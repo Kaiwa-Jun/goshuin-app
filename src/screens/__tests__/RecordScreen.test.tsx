@@ -656,7 +656,7 @@ describe('写真のカメラ直起動（Issue #130 / S-3）', () => {
   });
 
   // C-3: 選択モーダルを挟まない
-  it('写真枠のタップでカメラが直接起動する', async () => {
+  it('「撮影する」のタップでカメラが直接起動する', async () => {
     mockTakePhoto.mockResolvedValue('file:///photo.jpg');
 
     const { getByTestId, queryByText } = render(
@@ -687,7 +687,7 @@ describe('写真のカメラ直起動（Issue #130 / S-3）', () => {
   });
 
   // C-6: モーダルを廃してもギャラリーに到達できる
-  it('ギャラリーのリンクからライブラリを開ける', async () => {
+  it('「写真から選ぶ」からライブラリを開ける', async () => {
     const takenOn = new Date(2024, 4, 3);
     mockPickFromLibrary.mockResolvedValue([{ uri: 'file:///library.jpg', takenOn }]);
 
@@ -698,6 +698,14 @@ describe('写真のカメラ直起動（Issue #130 / S-3）', () => {
       expect(mockPickFromLibrary).toHaveBeenCalledTimes(1);
     });
     expect(mockAddImages).toHaveBeenCalledWith(['file:///library.jpg'], [takenOn]);
+  });
+
+  // 入口が二重に出ると、同じ大きさで並べた意味がなくなる
+  it('写真が無い間は、下の小さなリンクを出さない', () => {
+    const { queryByText } = render(<RecordScreen navigation={mockNavigation} route={mockRoute} />);
+
+    expect(queryByText('写真から選ぶ')).toBeTruthy();
+    expect(queryByText('ギャラリーから選ぶ')).toBeNull();
   });
 
   it('ギャラリーの選択をキャンセルしたら写真を増やさない', async () => {
@@ -1461,8 +1469,8 @@ describe('複数枚をまとめて登録する（Issue #180）', () => {
     mockFormState.imageUris = ['file:///a.jpg', 'file:///b.jpg'];
     mockPickFromLibrary.mockResolvedValue([]);
 
-    const { getByTestId } = render(<RecordScreen navigation={mockNavigation} route={mockRoute} />);
-    fireEvent.press(getByTestId('pick-from-library'));
+    const { getByText } = render(<RecordScreen navigation={mockNavigation} route={mockRoute} />);
+    fireEvent.press(getByText('ギャラリーから選ぶ'));
 
     await waitFor(() => {
       expect(mockPickFromLibrary).toHaveBeenCalledWith(MAX_PHOTOS_PER_RECORD - 2);

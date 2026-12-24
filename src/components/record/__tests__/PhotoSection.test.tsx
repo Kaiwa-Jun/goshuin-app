@@ -1,8 +1,14 @@
 import React from 'react';
 import { render, fireEvent } from '@testing-library/react-native';
-import { Image } from 'react-native';
+import { Image, StyleSheet } from 'react-native';
 import { PhotoSection } from '../PhotoSection';
 import { MAX_PHOTOS_PER_RECORD } from '@/constants/record';
+
+let mockWindow = { width: 375, fontScale: 1 };
+jest.mock('react-native/Libraries/Utilities/useWindowDimensions', () => ({
+  __esModule: true,
+  default: () => ({ height: 667, scale: 2, ...mockWindow }),
+}));
 
 jest
   .spyOn(Image, 'getSize')
@@ -12,23 +18,60 @@ jest
 
 describe('PhotoSection', () => {
   const mockOnAddPress = jest.fn();
+  const mockOnPickPress = jest.fn();
   const mockOnRemove = jest.fn();
 
   const defaultProps = {
     imageUris: [],
     onAddPress: mockOnAddPress,
+    onPickPress: mockOnPickPress,
     onRemove: mockOnRemove,
     error: null,
   };
 
   beforeEach(() => {
     jest.clearAllMocks();
+    mockWindow = { width: 375, fontScale: 1 };
   });
 
-  it('未選択時に「タップして撮影」テキスト表示', () => {
-    const { getByText } = render(<PhotoSection {...defaultProps} />);
+  // 家で昔の写真を入れる人が多い。撮影だけを大きく見せない
+  describe('未選択のとき', () => {
+    it('「撮影する」と「写真から選ぶ」が同じ見た目で並ぶ', () => {
+      const { getByTestId, getByText } = render(<PhotoSection {...defaultProps} />);
 
-    expect(getByText('タップして撮影')).toBeTruthy();
+      expect(getByTestId('photo-section').props.style).toEqual(
+        getByTestId('pick-from-library').props.style
+      );
+      expect(getByText('撮影する').props.style).toEqual(getByText('写真から選ぶ').props.style);
+    });
+
+    it('それぞれのボタンが、それぞれの動きを呼ぶ', () => {
+      const { getByRole } = render(<PhotoSection {...defaultProps} />);
+
+      fireEvent.press(getByRole('button', { name: '写真から選ぶ' }));
+      expect(mockOnPickPress).toHaveBeenCalledTimes(1);
+      expect(mockOnAddPress).not.toHaveBeenCalled();
+
+      fireEvent.press(getByRole('button', { name: '撮影する' }));
+      expect(mockOnAddPress).toHaveBeenCalledTimes(1);
+      expect(mockOnPickPress).toHaveBeenCalledTimes(1);
+    });
+
+    // 横に並べたままだと「写真から選ぶ」が何行にも折れる
+    it.each([
+      [375, 1, 'row'],
+      [375, 1.353, 'row'],
+      [320, 1.353, 'column'],
+      [375, 1.786, 'column'],
+      [393, 3.571, 'column'],
+    ])('幅 %s・文字 %s 倍なら %s に並べる', (width, fontScale, direction) => {
+      mockWindow = { width, fontScale };
+      const { getByTestId } = render(<PhotoSection {...defaultProps} />);
+
+      expect(StyleSheet.flatten(getByTestId('photo-choices').props.style).flexDirection).toBe(
+        direction
+      );
+    });
   });
 
   it('選択済み時に Image コンポーネント表示', () => {
@@ -37,14 +80,6 @@ describe('PhotoSection', () => {
     );
 
     expect(getByTestId('photo-preview-0')).toBeTruthy();
-  });
-
-  it('タップで onAddPress 呼出', () => {
-    const { getByTestId } = render(<PhotoSection {...defaultProps} />);
-
-    fireEvent.press(getByTestId('photo-section'));
-
-    expect(mockOnAddPress).toHaveBeenCalled();
   });
 
   it('error 表示', () => {
