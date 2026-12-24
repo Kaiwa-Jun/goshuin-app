@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { View, Text, Image, TouchableOpacity, StyleSheet } from 'react-native';
+import { View, Text, Image, TouchableOpacity, StyleSheet, useWindowDimensions } from 'react-native';
 import { MaterialIcons } from '@expo/vector-icons';
 import { colors } from '@theme/colors';
 import { typography } from '@theme/typography';
@@ -10,12 +10,23 @@ interface PhotoSectionProps {
   imageUris: string[];
   /** カメラを起動する */
   onAddPress: () => void;
+  /** 端末の写真から選ぶ */
+  onPickPress: () => void;
   onRemove: (index: number) => void;
   error: string | null;
 }
 
 /** タイル同士の間隔。外側の marginHorizontal で相殺して、左右が本文と揃うようにする */
 const TILE_GAP = spacing.xs;
+
+/**
+ * 画面の幅 ÷ 文字の倍率がこれより小さければ、2つの入口を縦に積む。
+ * 横のままだと「写真から選ぶ」（6文字）が1行に入らず、何行にも折れる
+ *
+ * 1行に要る画面の幅は、6文字 × 16pt × 倍率 に枠と余白を足して2つ分で、およそ 192 × 倍率 + 80。
+ * 境目になる 1.4 倍あたりで割ると 250 になる。文言・文字の大きさ・余白を変えたら計算し直す
+ */
+const MIN_ROW_WIDTH = 250;
 
 interface PhotoTileProps {
   uri: string;
@@ -58,6 +69,30 @@ function PhotoTile({ uri, index, full, onRemove }: PhotoTileProps) {
   );
 }
 
+interface PhotoChoiceProps {
+  icon: keyof typeof MaterialIcons.glyphMap;
+  label: string;
+  onPress: () => void;
+  hasError: boolean;
+  testID: string;
+}
+
+function PhotoChoice({ icon, label, onPress, hasError, testID }: PhotoChoiceProps) {
+  return (
+    <TouchableOpacity
+      style={[styles.choice, hasError && styles.choiceError]}
+      onPress={onPress}
+      activeOpacity={0.7}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      testID={testID}
+    >
+      <MaterialIcons name={icon} size={32} color={colors.primary[500]} />
+      <Text style={styles.choiceText}>{label}</Text>
+    </TouchableOpacity>
+  );
+}
+
 /**
  * 御朱印の写真。1箇所で複数枚いただける寺社があるので複数枚持てる（Issue #180）。
  *
@@ -66,20 +101,39 @@ function PhotoTile({ uri, index, full, onRemove }: PhotoTileProps) {
  * 1枚のときだけ全幅で出すのは、訪問日を決めるときに写真の日付が読める必要が
  * あるため（Issue #178）
  */
-export function PhotoSection({ imageUris, onAddPress, onRemove, error }: PhotoSectionProps) {
+export function PhotoSection({
+  imageUris,
+  onAddPress,
+  onPickPress,
+  onRemove,
+  error,
+}: PhotoSectionProps) {
+  const { width, fontScale } = useWindowDimensions();
+
   if (imageUris.length === 0) {
     return (
       <View>
-        <TouchableOpacity
-          style={[styles.placeholder, error && styles.placeholderError]}
-          onPress={onAddPress}
-          activeOpacity={0.7}
-          testID="photo-section"
+        {/* その場で撮る人と、家で昔の写真を入れる人がいる。どちらも同じ大きさで見せる。
+            選択モーダルは挟まず、押したらすぐカメラか写真の一覧が開く */}
+        <View
+          style={[styles.choices, width / fontScale < MIN_ROW_WIDTH && styles.choicesStacked]}
+          testID="photo-choices"
         >
-          <Text style={styles.cameraIcon}>📷</Text>
-          {/* 選択モーダルを廃してカメラ直起動にしたので、何が起きるかを文言で示す */}
-          <Text style={styles.placeholderText}>タップして撮影</Text>
-        </TouchableOpacity>
+          <PhotoChoice
+            icon="photo-camera"
+            label="撮影する"
+            onPress={onAddPress}
+            hasError={error !== null}
+            testID="photo-choice-camera"
+          />
+          <PhotoChoice
+            icon="photo-library"
+            label="写真から選ぶ"
+            onPress={onPickPress}
+            hasError={error !== null}
+            testID="photo-choice-library"
+          />
+        </View>
         {error && <Text style={styles.errorText}>{error}</Text>}
       </View>
     );
@@ -119,25 +173,34 @@ export function PhotoSection({ imageUris, onAddPress, onRemove, error }: PhotoSe
 }
 
 const styles = StyleSheet.create({
-  placeholder: {
+  choices: {
+    flexDirection: 'row',
+    gap: spacing.sm,
+  },
+  choicesStacked: {
+    flexDirection: 'column',
+  },
+  choice: {
+    // 文字数が違っても、横に並べたときの幅を揃える。0 にすると、縦に積んだときに高さが潰れる
+    flexGrow: 1,
+    flexBasis: '45%',
     borderWidth: 2,
     borderColor: colors.gray[200],
     borderStyle: 'dashed',
     borderRadius: borderRadius.lg,
     alignItems: 'center',
     justifyContent: 'center',
-    paddingVertical: spacing['4xl'],
+    gap: spacing.sm,
+    paddingVertical: spacing['3xl'],
+    paddingHorizontal: spacing.sm,
   },
-  placeholderError: {
+  choiceError: {
     borderColor: colors.error,
   },
-  cameraIcon: {
-    fontSize: 32,
-    marginBottom: spacing.sm,
-  },
-  placeholderText: {
+  choiceText: {
     ...typography.body,
-    color: colors.gray[400],
+    color: colors.gray[700],
+    textAlign: 'center',
   },
   grid: {
     flexDirection: 'row',

@@ -370,8 +370,6 @@ export function RecordScreen({ navigation, route }: Props) {
           </View>
 
           <Text style={styles.sectionLabel}>御朱印の写真</Text>
-          {/* 写真枠のタップでカメラを直接起動する。選択モーダルを1タップ挟んでいた分を削った。
-              ギャラリーは使用頻度が低いので、常時見えるリンクとして枠の下に残す */}
           <View
             onLayout={e => {
               fieldRects.image.current = e.nativeEvent.layout;
@@ -381,11 +379,13 @@ export function RecordScreen({ navigation, route }: Props) {
             <PhotoSection
               imageUris={form.imageUris}
               onAddPress={handleTakePhoto}
+              onPickPress={handlePickFromLibrary}
               onRemove={form.removeImage}
               error={form.imageError}
             />
           </View>
-          {remainingSlots > 0 && (
+          {/* 写真を入れたあとに、続けて足すための入口。無い間は PhotoSection が並べて出す */}
+          {form.imageUris.length > 0 && remainingSlots > 0 && (
             <TouchableOpacity
               style={styles.libraryLink}
               onPress={handlePickFromLibrary}
