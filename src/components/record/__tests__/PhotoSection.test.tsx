@@ -39,8 +39,8 @@ describe('PhotoSection', () => {
     it('「撮影する」と「写真から選ぶ」が同じ見た目で並ぶ', () => {
       const { getByTestId, getByText } = render(<PhotoSection {...defaultProps} />);
 
-      expect(getByTestId('photo-section').props.style).toEqual(
-        getByTestId('pick-from-library').props.style
+      expect(getByTestId('photo-choice-camera').props.style).toEqual(
+        getByTestId('photo-choice-library').props.style
       );
       expect(getByText('撮影する').props.style).toEqual(getByText('写真から選ぶ').props.style);
     });

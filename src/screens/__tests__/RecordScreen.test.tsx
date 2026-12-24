@@ -222,7 +222,7 @@ describe('RecordScreen', () => {
 
   it('renders photo section', () => {
     const { getByTestId } = render(<RecordScreen navigation={mockNavigation} route={mockRoute} />);
-    expect(getByTestId('photo-section')).toBeTruthy();
+    expect(getByTestId('photo-choice-camera')).toBeTruthy();
   });
 
   it('renders memo input', () => {
@@ -662,7 +662,7 @@ describe('写真のカメラ直起動（Issue #130 / S-3）', () => {
     const { getByTestId, queryByText } = render(
       <RecordScreen navigation={mockNavigation} route={mockRoute} />
     );
-    fireEvent.press(getByTestId('photo-section'));
+    fireEvent.press(getByTestId('photo-choice-camera'));
 
     await waitFor(() => {
       expect(mockTakePhoto).toHaveBeenCalledTimes(1);
@@ -678,7 +678,7 @@ describe('写真のカメラ直起動（Issue #130 / S-3）', () => {
     mockTakePhoto.mockResolvedValue(null);
 
     const { getByTestId } = render(<RecordScreen navigation={mockNavigation} route={mockRoute} />);
-    fireEvent.press(getByTestId('photo-section'));
+    fireEvent.press(getByTestId('photo-choice-camera'));
 
     await waitFor(() => {
       expect(mockTakePhoto).toHaveBeenCalled();
@@ -692,7 +692,7 @@ describe('写真のカメラ直起動（Issue #130 / S-3）', () => {
     mockPickFromLibrary.mockResolvedValue([{ uri: 'file:///library.jpg', takenOn }]);
 
     const { getByTestId } = render(<RecordScreen navigation={mockNavigation} route={mockRoute} />);
-    fireEvent.press(getByTestId('pick-from-library'));
+    fireEvent.press(getByTestId('photo-choice-library'));
 
     await waitFor(() => {
       expect(mockPickFromLibrary).toHaveBeenCalledTimes(1);
@@ -712,7 +712,7 @@ describe('写真のカメラ直起動（Issue #130 / S-3）', () => {
     mockPickFromLibrary.mockResolvedValue([]);
 
     const { getByTestId } = render(<RecordScreen navigation={mockNavigation} route={mockRoute} />);
-    fireEvent.press(getByTestId('pick-from-library'));
+    fireEvent.press(getByTestId('photo-choice-library'));
 
     await waitFor(() => {
       expect(mockPickFromLibrary).toHaveBeenCalled();
@@ -848,7 +848,7 @@ describe('タップ数（Issue #130 / F 群）', () => {
     );
 
     let taps = 0;
-    fireEvent.press(getByTestId('photo-section'));
+    fireEvent.press(getByTestId('photo-choice-camera'));
     taps++;
     fireEvent.press(getByText('この内容で記録する'));
     taps++;
@@ -875,7 +875,7 @@ describe('タップ数（Issue #130 / F 群）', () => {
     expect(mockSelectSpot).toHaveBeenCalledWith(fakeSpot);
 
     // 3. 写真枠をタップ（カメラが直接起動する）
-    fireEvent.press(getByTestId('photo-section'));
+    fireEvent.press(getByTestId('photo-choice-camera'));
     taps++;
     await waitFor(() => {
       expect(mockTakePhoto).toHaveBeenCalled();

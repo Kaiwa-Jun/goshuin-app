@@ -22,6 +22,9 @@ const TILE_GAP = spacing.xs;
 /**
  * 画面の幅 ÷ 文字の倍率がこれより小さければ、2つの入口を縦に積む。
  * 横のままだと「写真から選ぶ」（6文字）が1行に入らず、何行にも折れる
+ *
+ * 1行に要る画面の幅は、6文字 × 16pt × 倍率 に枠と余白を足して2つ分で、およそ 192 × 倍率 + 80。
+ * 境目になる 1.4 倍あたりで割ると 250 になる。文言・文字の大きさ・余白を変えたら計算し直す
  */
 const MIN_ROW_WIDTH = 250;
 
@@ -121,14 +124,14 @@ export function PhotoSection({
             label="撮影する"
             onPress={onAddPress}
             hasError={error !== null}
-            testID="photo-section"
+            testID="photo-choice-camera"
           />
           <PhotoChoice
             icon="photo-library"
             label="写真から選ぶ"
             onPress={onPickPress}
             hasError={error !== null}
-            testID="pick-from-library"
+            testID="photo-choice-library"
           />
         </View>
         {error && <Text style={styles.errorText}>{error}</Text>}
