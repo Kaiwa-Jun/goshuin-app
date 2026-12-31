@@ -1,4 +1,14 @@
-import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+// 記録のメモから寺社の情報（駐車場・受付時間など）を取り出し、寺社ごとにまとめる（Issue #46）
+// 呼び出した人と回数の判定は extract.ts（Deno テストあり）。ここは Supabase・Claude・時計をつなぐ。
+//
+// ⚠ config.toml で verify_jwt = false（他の関数と同じゲートウェイの都合）。
+//   本人確認は getUser() が唯一の防衛線。user_id をリクエストボディから読まないこと。
+//   メモは本人の文章なので、ログに出さない
+//
+// 必要な secrets: ANTHROPIC_API_KEY（research-spot / crawl-spot-sources と共用）
+import { createClient, type SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
+
+import { handleExtractRequest } from './extract.ts';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -12,99 +22,74 @@ interface ExtractedInfo {
   access_notes?: { type: string; text: string }[];
 }
 
+function json(body: unknown, status: number): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+  });
+}
+
+function extractBearerToken(header: string | null): string | null {
+  const token = header?.match(/^Bearer\s+(.+)$/i)?.[1]?.trim();
+  return token ? token : null;
+}
+
 Deno.serve(async req => {
-  if (req.method === 'OPTIONS') {
-    return new Response('ok', { headers: corsHeaders });
-  }
+  if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders });
 
   try {
-    const { stamp_id } = await req.json();
-    console.log('[extract] stamp_id:', stamp_id);
-    if (!stamp_id) {
-      return new Response(JSON.stringify({ error: 'stamp_id is required' }), {
-        status: 400,
-        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
-      });
-    }
-
     const supabaseUrl = Deno.env.get('SUPABASE_URL')!;
-    const supabaseServiceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
-    const anthropicApiKey = Deno.env.get('ANTHROPIC_API_KEY')!;
-    console.log(
-      '[extract] env check - url:',
-      !!supabaseUrl,
-      'serviceKey:',
-      !!supabaseServiceKey,
-      'apiKey:',
-      !!anthropicApiKey
+    const authClient = createClient(supabaseUrl, Deno.env.get('SUPABASE_ANON_KEY')!);
+    const admin = createClient(supabaseUrl, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
+
+    const body = await req.json().catch(() => ({}));
+    const result = await handleExtractRequest(
+      {
+        getUserId: async token => {
+          const { data, error } = await authClient.auth.getUser(token);
+          return error || !data?.user ? null : data.user.id;
+        },
+        getOwnStamp: async (stampId, userId) => {
+          const { data, error } = await admin
+            .from('stamps')
+            .select('memo, spot_id')
+            .eq('id', stampId)
+            .eq('user_id', userId)
+            .maybeSingle();
+          if (error) throw new Error(error.message);
+          return data;
+        },
+        claimRequest: async (userId, sinceIso, limit) => {
+          const { data, error } = await admin.rpc('claim_spot_info_extraction', {
+            p_user: userId,
+            p_since: sinceIso,
+            p_limit: limit,
+          });
+          if (error) throw new Error(error.message);
+          return data === true;
+        },
+        extract: memo => callClaudeApi(Deno.env.get('ANTHROPIC_API_KEY')!, memo),
+        saveExtracted: async (stampId, extracted) => {
+          const { error } = await admin
+            .from('stamps')
+            .update({ extracted_info: extracted })
+            .eq('id', stampId);
+          if (error) console.error('[extract] stamp update:', error.message);
+        },
+        aggregate: spotId => aggregateSpotInfo(admin, spotId),
+        now: () => Date.now(),
+      },
+      extractBearerToken(req.headers.get('Authorization')),
+      body && typeof body === 'object' && !Array.isArray(body) ? body : {}
     );
-
-    const supabase = createClient(supabaseUrl, supabaseServiceKey);
-
-    // 1. Get stamp record
-    const { data: stamp, error: stampError } = await supabase
-      .from('stamps')
-      .select('id, memo, spot_id, visited_at')
-      .eq('id', stamp_id)
-      .single();
-
-    console.log(
-      '[extract] stamp fetch - data:',
-      JSON.stringify(stamp),
-      'error:',
-      JSON.stringify(stampError)
-    );
-
-    if (stampError || !stamp) {
-      return new Response(JSON.stringify({ error: 'Stamp not found', details: stampError }), {
-        status: 404,
-        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
-      });
-    }
-
-    // 2. Skip if memo is empty
-    if (!stamp.memo || stamp.memo.trim() === '') {
-      console.log('[extract] memo is empty, skipping');
-      return new Response(JSON.stringify({ message: 'No memo to extract' }), {
-        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
-      });
-    }
-
-    console.log('[extract] memo:', stamp.memo);
-
-    // 3. Call Claude API
-    const extractedInfo = await callClaudeApi(anthropicApiKey, stamp.memo);
-    console.log('[extract] Claude result:', JSON.stringify(extractedInfo));
-
-    // 4. Update stamp with extracted info
-    if (extractedInfo && Object.keys(extractedInfo).length > 0) {
-      const { error: updateError } = await supabase
-        .from('stamps')
-        .update({ extracted_info: extractedInfo })
-        .eq('id', stamp_id);
-      console.log('[extract] stamp update error:', JSON.stringify(updateError));
-    } else {
-      console.log('[extract] no extracted info to save');
-    }
-
-    // 5. Aggregate info for the spot
-    console.log('[extract] aggregating for spot:', stamp.spot_id);
-    await aggregateSpotInfo(supabase, stamp.spot_id);
-
-    return new Response(JSON.stringify({ success: true, extracted: extractedInfo }), {
-      headers: { ...corsHeaders, 'Content-Type': 'application/json' },
-    });
+    return json(result.body, result.status);
   } catch (error) {
-    console.error('[extract] Extraction error:', error);
-    const message = error instanceof Error ? error.message : String(error);
-    return new Response(JSON.stringify({ error: 'Internal server error', debug: message }), {
-      status: 500,
-      headers: { ...corsHeaders, 'Content-Type': 'application/json' },
-    });
+    console.error('[extract] unexpected:', error);
+    return json({ error: 'internal error' }, 500);
   }
 });
 
-async function callClaudeApi(apiKey: string, memo: string): Promise<ExtractedInfo> {
+async function callClaudeApi(apiKey: string, memo: string): Promise<ExtractedInfo | null> {
   const response = await fetch('https://api.anthropic.com/v1/messages', {
     method: 'POST',
     headers: {
@@ -141,29 +126,23 @@ JSONのみを返してください。説明文は不要です。該当情報が�
   if (!response.ok) {
     const errorText = await response.text();
     console.error('Claude API error:', response.status, errorText);
-    // Temporarily include error in response for debugging
-    throw new Error(`Claude API ${response.status}: ${errorText}`);
+    throw new Error(`Claude API ${response.status}`);
   }
 
   const result = await response.json();
-  console.log('[extract] Claude raw response:', JSON.stringify(result));
   const text = result.content?.[0]?.text ?? '{}';
-  console.log('[extract] Claude text:', text);
 
   try {
     // Extract JSON from potential markdown code blocks
     const jsonMatch = text.match(/```(?:json)?\s*([\s\S]*?)```/) || [null, text];
     return JSON.parse(jsonMatch[1].trim());
   } catch {
-    console.error('Failed to parse Claude response:', text);
+    console.error('[extract] failed to parse Claude response');
     return {};
   }
 }
 
-async function aggregateSpotInfo(
-  supabase: ReturnType<typeof createClient>,
-  spotId: string
-): Promise<void> {
+async function aggregateSpotInfo(supabase: SupabaseClient, spotId: string): Promise<void> {
   // Get all stamps with extracted_info for this spot
   const { data: stamps, error } = await supabase
     .from('stamps')
