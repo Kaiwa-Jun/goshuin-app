@@ -1,0 +1,90 @@
+# DB を毎日書き出し、暗号化して非公開の R2 バケットに置く。手順と復元: docs/ops/db-backup.md
+#
+# このリポは公開なので、次を守る:
+# - pull_request では動かさない。鍵は environment「db-backup」にだけ置き、develop からしか使えない
+#   （fork の PR には、GitHub が secrets を渡さない）
+# - ログ・artifact・cache に中身を残さない（件数も出さない）
+name: db-backup
+
+on:
+  schedule:
+    # 03:37 JST。毎時 0 分は混んで遅れたり飛んだりするので外す
+    - cron: '37 18 * * *'
+  workflow_dispatch:
+    inputs:
+      verify_restore:
+        description: 使い捨ての DB に復元して、件数が合うかまで確かめる
+        type: boolean
+        default: false
+
+permissions: {}
+
+concurrency:
+  group: db-backup
+
+jobs:
+  backup:
+    # オーナーが setup.sh を終えると true になる。それまでは動かさない
+    if: vars.DB_BACKUP_ENABLED == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    environment: db-backup
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - name: age（暗号化の道具）
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq age >/dev/null
+
+      - name: Supabase CLI（復元の確かめで使う）
+        if: inputs.verify_restore
+        uses: supabase/setup-cli@689adcfb80d947100a1eab127289b97d1fb07b13 # v3.2.0
+        with:
+          version: 2.118.0
+
+      - name: 書き出し → 暗号化 → 保存
+        run: scripts/db-backup/backup.sh
+        env:
+          PGHOST: ${{ secrets.PGHOST }}
+          PGPORT: '5432'
+          PGUSER: ${{ secrets.PGUSER }}
+          PGPASSWORD: ${{ secrets.PGPASSWORD }}
+          PGDATABASE: postgres
+          PGSSLMODE: require
+          AGE_RECIPIENT: ${{ secrets.AGE_RECIPIENT }}
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          VERIFY_RESTORE: ${{ inputs.verify_restore || false }}
+
+  # 失敗したら Issue を立ててオーナーに割り当てる（GitHub からメールが届く）。続く間は同じ Issue に書き足す
+  notify:
+    needs: backup
+    if: always() && (needs.backup.result == 'failure' || needs.backup.result == 'cancelled')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    steps:
+      - name: Issue で知らせる
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          OWNER: ${{ github.repository_owner }}
+          TITLE: DB のバックアップが失敗しています
+          BODY: |
+            毎日のバックアップが失敗しました: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+
+            見る所と直し方は docs/ops/db-backup.md の「失敗したとき」。直って 1 回成功したら、この Issue を閉じてください。
+        run: |
+          # 誰でも Issue を立てられるので、この workflow が立てたものだけを使い回す（同じ題の Issue で知らせを横取りされない）
+          number=$(gh api -X GET "repos/$GH_REPO/issues" -f 'creator=github-actions[bot]' -f state=open -f per_page=100 \
+            --jq 'map(select(.title == env.TITLE and (.pull_request | not)))[0].number // empty')
+          if [ -n "$number" ]; then
+            gh issue comment "$number" --body "@$OWNER $BODY"
+          else
+            gh issue create --title "$TITLE" --body "$BODY" --assignee "$OWNER"
+          fi
