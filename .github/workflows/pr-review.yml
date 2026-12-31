@@ -32,7 +32,7 @@ jobs:
           persist-credentials: false # Claude が読めるファイル（.git/config）にトークンを残さない
 
       - name: Run Claude Code Review
-        uses: anthropics/claude-code-base-action@beta
+        uses: anthropics/claude-code-base-action@e8132bc5e637a42c27763fc757faa37e1ee43b34 # v0.0.63（2026-12-31 の @beta と同じ）
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
@@ -74,7 +74,7 @@ jobs:
           persist-credentials: false # Claude が読めるファイル（.git/config）にトークンを残さない
 
       - name: Respond to Claude mention
-        uses: anthropics/claude-code-base-action@beta
+        uses: anthropics/claude-code-base-action@e8132bc5e637a42c27763fc757faa37e1ee43b34 # v0.0.63（2026-12-31 の @beta と同じ）
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
@@ -90,6 +90,7 @@ jobs:
 
   # Lint & Test
   lint-and-test:
+    if: github.event_name == 'pull_request' # コメントのたびに動かさない
     runs-on: ubuntu-latest
     permissions:
       contents: read
