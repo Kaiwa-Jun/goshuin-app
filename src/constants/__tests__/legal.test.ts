@@ -234,7 +234,7 @@ describe('legal constants', () => {
 
     it('AC-39: 更新日は 2026-10-01 より後', () => {
       expect(PRIVACY_POLICY.lastUpdated > '2026-10-01').toBe(true);
-      expect(PRIVACY_POLICY.lastUpdated).toBe('2026-10-04');
+      expect(PRIVACY_POLICY.lastUpdated).toBe('2026-12-31');
     });
 
     it('AC-39: 公開ページにも P-1・P-2 があり、最終更新日がアプリの中と同じ日', () => {
@@ -242,6 +242,44 @@ describe('legal constants', () => {
       expect(html).toContain(P2);
       const [y, m, d] = PRIVACY_POLICY.lastUpdated.split('-').map(Number);
       expect(html).toContain(`最終更新日: ${y}年${m}月${d}日`);
+    });
+  });
+
+  // オーナーが承認した文（2026-12-31）。変えるときは、もう一度承認をもらう
+  describe('データベースの写し（バックアップ）', () => {
+    const html = fs.readFileSync(path.join(__dirname, '../../../docs/legal/privacy.html'), 'utf8');
+    const approved: [string, string][] = [
+      [
+        '情報の保存場所',
+        '障害に備えて、データベースの写し（アカウント情報と記録の内容。画像は含みません）を毎日作成し、暗号化したうえでCloudflare R2に最長35日間保存します。',
+      ],
+      [
+        '第三者提供',
+        '御朱印画像はCloudflareのサーバーに保存されます。また、暗号化したデータベースの写しの保存にもR2を利用しています。',
+      ],
+      [
+        '第三者提供',
+        '【GitHub, Inc.】\nデータベースの写しを作成・暗号化する処理のため、GitHub Actionsを利用しています。処理のあいだだけデータを扱い、GitHubには保存しません。GitHubのプライバシーポリシーが適用されます。',
+      ],
+      [
+        'データの保持と削除',
+        'アカウント削除後は、ご希望によるデータの復元はできません。障害に備えた暗号化済みの写しには、削除後も最長35日間データが残り、その後自動的に消去されます。',
+      ],
+    ];
+
+    it.each(approved)(
+      '「%s」に承認された文が、アプリの中と公開ページの両方にある',
+      (title, text) => {
+        const section = PRIVACY_POLICY.sections.find((s: LegalSection) => s.title === title)!;
+        expect(section.body).toContain(text);
+        expect(html).toContain(text);
+      }
+    );
+
+    it('「復元ができません」と言い切る前の文は残っていない', () => {
+      const old = 'アカウント削除後はデータの復元ができません。';
+      expect(PRIVACY_POLICY.sections.map((s: LegalSection) => s.body).join()).not.toContain(old);
+      expect(html).not.toContain(old);
     });
   });
 });
