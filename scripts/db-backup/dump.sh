@@ -13,10 +13,7 @@ MANAGED='information_schema|pg_*|_analytics|_realtime|_supavisor|auth|etl|extens
 RESERVED='anon|authenticated|authenticator|cli_login_.*|dashboard_user|pgbouncer|postgres|service_role|supabase_.*|pgsodium_keyholder|pgsodium_keyiduser|pgsodium_keymaker|pgtle_admin|goshuin_backup'
 
 # 自前のスキーマが増えたのに書き出しに入らない、を黙って起こさない
-unknown=$(query <<'SQL'
-select string_agg(distinct schemaname, ',') from pg_tables where schemaname !~ '^(information_schema|pg_.*|public|auth|storage|cron|net|vault|realtime|supabase_migrations|supabase_functions|extensions|graphql|graphql_public|pgbouncer|_.*)$';
-SQL
-)
+unknown=$(query <<<"select string_agg(distinct schemaname, ',') from pg_tables where schemaname !~ '^(public|${MANAGED//\*/.*})\$';")
 [ -z "$unknown" ] || die "書き出しに入らないスキーマがある: $unknown（dump.sh に足す）"
 
 # DB で直接数えた、表ごとの件数

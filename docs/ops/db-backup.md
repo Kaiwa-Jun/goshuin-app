@@ -63,6 +63,7 @@ Supabase は、使われない無料プロジェクトを停止する。公式�
 | `password authentication failed`・`Tenant or user not found` | ロールのパスワードかつなぎ先が違う。同じく 3 をもう一度流す                                                                           |
 | `connection … timed out`・`project is paused`                | Supabase が止まっているか障害。Dashboard を開く                                                                                       |
 | `permission denied for …`                                    | 読む権限の無い表が増えた。同じく 3 をもう一度流す                                                                                     |
+| `イメージ）を取れない`                                       | 道具の置き場所（ghcr.io）の一時的な不調。少し待って流し直す                                                                           |
 | `server version mismatch`                                    | Supabase の PostgreSQL が 18 以降に上がった。`scripts/db-backup/lib.sh` の `PG_IMAGE` を新しい版にする                                |
 | `書き出しに入らないスキーマがある`                           | `public` 以外の自前のスキーマが増えた。`scripts/db-backup/dump.sh` に足す                                                             |
 | `AccessDenied`・`NoSuchBucket`                               | R2 の鍵かバケット。Cloudflare の画面で確かめ、3 をもう一度流す                                                                        |

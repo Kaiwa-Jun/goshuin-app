@@ -7,7 +7,13 @@ set -euo pipefail
 umask 077
 
 # 本番は PostgreSQL 17。pg_dump は相手と同じか新しい版でないと動かないので、版をここで固定する
-PG_IMAGE='public.ecr.aws/docker/library/postgres:17-alpine@sha256:84962f84a57fd2e6333de040999ad81cb6497e10bbf428579955fec06c5db325'
+# （`supabase db dump` が使うのと同じイメージ。ECR と Docker Hub は、GitHub のマシンだと回数制限に当たることがある）
+PG_IMAGE='ghcr.io/supabase/postgres:17.6.1.171@sha256:658d1c9b09ae4f61b8e95087b6859181b4b7d6940d769cf7b605609c8aad43e9'
+for wait in 15 45 0; do
+  docker image inspect "$PG_IMAGE" >/dev/null 2>&1 || docker pull -q "$PG_IMAGE" >/dev/null && break
+  [ "$wait" != 0 ] || { echo '✗ PostgreSQL の道具（イメージ）を取れない' >&2; exit 1; }
+  sleep "$wait"
+done
 
 # PG_NETWORK は、練習のときに使い捨ての DB のコンテナへ直接つなぐために使う
 pg() {
