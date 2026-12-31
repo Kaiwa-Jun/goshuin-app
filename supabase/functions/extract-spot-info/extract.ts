@@ -55,7 +55,7 @@ export async function handleExtractRequest(
     return fail(429, 'daily limit');
   }
 
-  const extracted = await deps.extract(memo.slice(0, MEMO_MAX_CHARS));
+  const extracted = await deps.extract([...memo].slice(0, MEMO_MAX_CHARS).join(''));
   if (extracted && Object.keys(extracted).length > 0) {
     await deps.saveExtracted(stampId, extracted);
   }

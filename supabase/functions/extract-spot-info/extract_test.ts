@@ -139,6 +139,12 @@ Deno.test('長いメモは頭から MEMO_MAX_CHARS 文字だけを渡す', async
   const { deps, memos } = makeDeps({ stamp: { memo: 'あ'.repeat(MEMO_MAX_CHARS + 1) } });
   await handleExtractRequest(deps, TOKEN, body);
   assertEquals(memos, ['あ'.repeat(MEMO_MAX_CHARS)]);
+
+  // 絵文字の途中で切らない（壊れた文字は API に断られる）
+  const emoji = makeDeps({ stamp: { memo: 'あ' + '⛩🙏'.repeat(MEMO_MAX_CHARS) } });
+  await handleExtractRequest(emoji.deps, TOKEN, body);
+  assertEquals([...emoji.memos[0]].length, MEMO_MAX_CHARS);
+  assertEquals(emoji.memos[0].isWellFormed(), true);
 });
 
 Deno.test('取り出せた情報が無ければ保存せず、まとめ直しだけする', async () => {
