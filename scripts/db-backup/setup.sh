@@ -22,7 +22,7 @@ stop() {
 secret() { gh secret set "$1" --repo "$REPO" --env db-backup >/dev/null || stop "GitHub に $1 を入れられない"; }
 
 echo '1/6 道具がそろっているか'
-for c in gh node supabase age age-keygen aws curl; do
+for c in gh node supabase age age-keygen aws curl pbcopy; do
   command -v "$c" >/dev/null || stop "$c が無い（age なら brew install age）"
 done
 gh auth status >/dev/null 2>&1 || stop 'GitHub にログインしていない（gh auth login）'
