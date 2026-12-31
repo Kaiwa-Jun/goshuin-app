@@ -8,6 +8,8 @@ id = "tvnozkpxncmnehyomoff"
 [functions.crawl-spot-sources]
 verify_jwt = false
 
+# extract-spot-info: 呼び出し元は「ログイン中の本人」。
+# 本人確認・本人の記録かどうか・1日の回数は関数の中で確かめる
 [functions.extract-spot-info]
 verify_jwt = false
 
