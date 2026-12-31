@@ -28,9 +28,7 @@ jobs:
     if: vars.DB_BACKUP_ENABLED == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
-    environment:
-      name: db-backup
-      deployment: false
+    environment: db-backup
     permissions:
       contents: read
     steps:
