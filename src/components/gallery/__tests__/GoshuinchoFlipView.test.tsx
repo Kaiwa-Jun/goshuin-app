@@ -296,7 +296,10 @@ describe('GoshuinchoFlipView', () => {
       expect(getByTestId('flip-page-image-oldest').props.source.uri).toBe(
         'https://supabase.example/user-1/stamp-1.jpg'
       );
-      expect(onImageFallback).toHaveBeenCalledWith('oldest');
+      expect(onImageFallback).toHaveBeenCalledWith(
+        'oldest',
+        'https://supabase.example/user-1/stamp-1.jpg'
+      );
     });
 
     // Web の見本は data URI。落とす先は無い

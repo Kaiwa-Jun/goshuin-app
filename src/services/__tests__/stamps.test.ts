@@ -1,7 +1,6 @@
 import {
   fetchVisitedSpotIds,
   fetchStampsBySpotId,
-  getStampImageUrl,
   getStampThumbUrl,
   getStampViewUrl,
   fetchAllStamps,
@@ -16,7 +15,6 @@ const mockSelect = jest.fn();
 const mockEq = jest.fn();
 const mockOrder = jest.fn();
 const mockFrom = jest.fn();
-const mockGetPublicUrl = jest.fn();
 const mockUpdate = jest.fn();
 const mockDelete = jest.fn();
 const mockRemove = jest.fn();
@@ -28,6 +26,8 @@ jest.mock('@services/supabase', () => ({
     storage: {
       from: (...args: unknown[]) => mockStorageFrom(...args),
     },
+    // R2 の削除。中身は stamps-r2.test.ts で見る
+    functions: { invoke: async () => ({ data: { success: true }, error: null }) },
   },
 }));
 
@@ -205,19 +205,6 @@ describe('stamps service', () => {
       mockEq.mockReturnValue({ single: mockSingle });
 
       await expect(fetchStampById('stamp-1')).rejects.toThrow('not found');
-    });
-  });
-
-  describe('getStampImageUrl', () => {
-    it('returns public URL for stamp image', () => {
-      mockStorageFrom.mockReturnValue({ getPublicUrl: mockGetPublicUrl });
-      mockGetPublicUrl.mockReturnValue({
-        data: { publicUrl: 'https://example.com/stamps/img/1.jpg' },
-      });
-
-      const result = getStampImageUrl('img/1.jpg');
-      expect(mockGetPublicUrl).toHaveBeenCalledWith('img/1.jpg');
-      expect(result).toBe('https://example.com/stamps/img/1.jpg');
     });
   });
 

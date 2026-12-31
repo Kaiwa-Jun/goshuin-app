@@ -13,6 +13,7 @@ import {
 import { GalleryScreen } from '@screens/GalleryScreen';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useGalleryStamps } from '@hooks/useGalleryStamps';
+import { getStampImageUrl } from '@services/stamps';
 import {
   isLoadingClockRunning,
   loadingClock,
@@ -525,6 +526,47 @@ describe('GalleryScreen', () => {
       expect(mockHeroStart.mock.calls[0][0]).toEqual(
         expect.objectContaining({ imageUrl: 'https://example.com/user-1/a.jpg' })
       );
+    });
+
+    // R2 に無い写真は R2 の原本も 404 になる。最後は Supabase の原本（#227 S4b）
+    describe('R2 に無い写真', () => {
+      const LEGACY =
+        'https://test.supabase.co/storage/v1/object/public/goshuin-images/user-1/a.jpg';
+      const original = getStampImageUrl as jest.Mock;
+
+      beforeEach(() => {
+        process.env.EXPO_PUBLIC_SUPABASE_URL = 'https://test.supabase.co';
+        original.mockImplementation((path: string) => `https://img.goshuinsanpo.com/${path}`);
+        withStamps([makeStamp({ id: 'stamp-abc', image_path: 'user-1/a.jpg' })]);
+      });
+      afterEach(() => {
+        original.mockImplementation((path: string) => `https://example.com/${path}`);
+      });
+
+      it('めくる表示: 飛ぶ1枚まで Supabase の原本の URL', async () => {
+        const { getByTestId } = renderGalleryScreen();
+
+        fireEvent(getByTestId('flip-page-image-stamp-abc'), 'error');
+        fireEvent(getByTestId('flip-page-image-stamp-abc'), 'error');
+        expect(getByTestId('flip-page-image-stamp-abc').props.source.uri).toBe(LEGACY);
+        fireEvent.press(getByTestId('flip-page-stamp-abc'));
+
+        await waitFor(() => expect(mockHeroStart).toHaveBeenCalled());
+        expect(mockHeroStart.mock.calls[0][0]).toEqual(
+          expect.objectContaining({ imageUrl: LEGACY })
+        );
+      });
+
+      it('一覧: タイルは R2 の原本、Supabase の原本の順に落ちる', () => {
+        const { getByTestId } = renderGalleryScreenInGrid();
+
+        fireEvent(getByTestId('stamp-image-stamp-abc'), 'error');
+        expect(getByTestId('stamp-image-stamp-abc').props.source.uri).toBe(
+          'https://img.goshuinsanpo.com/user-1/a.jpg'
+        );
+        fireEvent(getByTestId('stamp-image-stamp-abc'), 'error');
+        expect(getByTestId('stamp-image-stamp-abc').props.source.uri).toBe(LEGACY);
+      });
     });
 
     it('めくり表示のフッターに和暦の訪問日を出す', () => {

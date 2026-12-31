@@ -1,11 +1,10 @@
 /**
- * 御朱印の写真を Supabase Storage と R2 の両方に書く（Issue #227 S3）。
+ * 御朱印の写真を R2 だけに保存する（Issue #227 S4b）。
  *
- * S3 のあいだ **Supabase が正**。R2 は後から読み取りを切り替えるための写しで、
- * R2 側の失敗で記録を止めてはいけない（AC-8）。キーは両方で同じにするため、
- * 先に sign-stamp-upload からキーと署名付き URL をもらい、そのキーで Supabase にも上げる
+ * 保存先が R2 の1か所になるので、失敗を警告で済ませると、写真の無い記録ができる。
+ * 保存できなければ例外にして、記録の画面に選んだ写真と入力を残す（useRecordForm の側の作法）
  */
-import { deleteStampImage, uploadStampImage } from '@services/stamps';
+import { deleteStampImage, getStampImageUrl, uploadStampImage } from '@services/stamps';
 
 const mockInvoke = jest.fn();
 const mockUpload = jest.fn();
@@ -27,6 +26,7 @@ const USER = 'user-1';
 const SIGNED_PATH = 'user-1/1790101744171-au09co.jpg';
 const SIGNED_URL =
   'https://r2.example/goshuin-images/user-1/1790101744171-au09co.jpg?X-Amz-Signature=s';
+const SIGNED = { data: { success: true, path: SIGNED_PATH, url: SIGNED_URL }, error: null };
 
 const fetchMock = jest.fn();
 const originalFetch = global.fetch;
@@ -39,89 +39,98 @@ afterAll(() => {
 });
 
 beforeEach(() => {
-  jest.clearAllMocks();
-  jest.spyOn(console, 'warn').mockImplementation(() => {});
-  mockInvoke.mockResolvedValue({
-    data: { success: true, path: SIGNED_PATH, url: SIGNED_URL },
-    error: null,
-  });
-  mockUpload.mockImplementation(async (path: string) => ({ data: { path }, error: null }));
+  jest.resetAllMocks();
+  mockInvoke.mockResolvedValue(SIGNED);
   mockRemove.mockResolvedValue({ error: null });
   fetchMock.mockResolvedValue({ ok: true, status: 200 });
 });
 
-describe('uploadStampImage（Supabase と R2 に二重に書く）', () => {
-  it('署名でもらったキーで Supabase に上げ、同じバイト列を R2 に PUT する', async () => {
-    const path = await uploadStampImage(USER, 'file:///photo.jpg');
+afterEach(() => {
+  // 新しい写真は Supabase の Storage に1つも増やさない（AC-17）
+  expect(mockUpload).not.toHaveBeenCalled();
+});
 
-    expect(path).toBe(SIGNED_PATH);
+describe('uploadStampImage（R2 だけに保存する）', () => {
+  it('署名でもらった URL にバイト列を PUT し、そのキーを返す', async () => {
+    await expect(uploadStampImage(USER, 'file:///photo.jpg')).resolves.toBe(SIGNED_PATH);
+
     // jest.setup.js の File モックは 4 バイトを返す
     expect(mockInvoke).toHaveBeenCalledWith('sign-stamp-upload', {
       body: { action: 'upload', size: 4 },
     });
-    expect(mockUpload).toHaveBeenCalledWith(SIGNED_PATH, expect.any(Uint8Array), {
-      contentType: 'image/jpeg',
-    });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(fetchMock).toHaveBeenCalledWith(SIGNED_URL, {
       method: 'PUT',
       headers: { 'Content-Type': 'image/jpeg' },
-      body: mockUpload.mock.calls[0][1],
+      body: expect.any(Uint8Array),
     });
   });
 
-  it('R2 への PUT が失敗しても、記録は続けられる（AC-8）', async () => {
+  it('一時の失敗なら、同じ URL にもう1回だけ送る', async () => {
+    fetchMock.mockRejectedValueOnce(new Error('network down'));
+
+    await expect(uploadStampImage(USER, 'file:///photo.jpg')).resolves.toBe(SIGNED_PATH);
+    expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([SIGNED_URL, SIGNED_URL]);
+    expect(mockInvoke).toHaveBeenCalledTimes(1);
+  });
+
+  it('R2 が受け付けなければ、記録を失敗にする（写真の無い記録を作らない）', async () => {
     fetchMock.mockResolvedValue({ ok: false, status: 403 });
 
-    await expect(uploadStampImage(USER, 'file:///photo.jpg')).resolves.toBe(SIGNED_PATH);
+    await expect(uploadStampImage(USER, 'file:///photo.jpg')).rejects.toThrow(
+      /写真を保存できませんでした.*status=403/
+    );
+    expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
-  it('R2 への PUT が例外を投げても、記録は続けられる', async () => {
+  it('通信が切れていても、記録を失敗にする', async () => {
     fetchMock.mockRejectedValue(new Error('network down'));
 
+    await expect(uploadStampImage(USER, 'file:///photo.jpg')).rejects.toThrow(
+      /写真を保存できませんでした.*network down/
+    );
+  });
+
+  it('署名が一度取れなくても、もう1回で取れれば保存する', async () => {
+    mockInvoke.mockResolvedValueOnce({ data: null, error: new Error('function down') });
+
     await expect(uploadStampImage(USER, 'file:///photo.jpg')).resolves.toBe(SIGNED_PATH);
   });
 
-  it('署名が取れなければ、自分でキーを作って Supabase にだけ上げる', async () => {
+  it('署名が取れなければ、記録を失敗にする', async () => {
     mockInvoke.mockResolvedValue({ data: null, error: new Error('function down') });
 
-    const path = await uploadStampImage(USER, 'file:///photo.jpg');
-
-    expect(path).toMatch(/^user-1\/\d+-[a-z0-9]+\.jpg$/);
-    expect(mockUpload).toHaveBeenCalledTimes(1);
+    await expect(uploadStampImage(USER, 'file:///photo.jpg')).rejects.toThrow(
+      /写真を保存できませんでした.*function down/
+    );
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it('署名の呼び出し自体が例外でも、Supabase にだけ上げる', async () => {
-    mockInvoke.mockRejectedValue(new Error('boom'));
-
-    await expect(uploadStampImage(USER, 'file:///photo.jpg')).resolves.toMatch(/^user-1\//);
-    expect(fetchMock).not.toHaveBeenCalled();
-  });
-
-  it('署名のキーが別のユーザーのフォルダなら使わない', async () => {
+  it('署名のキーが別のユーザーのフォルダなら使わず、記録を失敗にする', async () => {
     mockInvoke.mockResolvedValue({
       data: { success: true, path: 'user-2/1-a.jpg', url: 'https://r2.example/x' },
       error: null,
     });
 
-    const path = await uploadStampImage(USER, 'file:///photo.jpg');
-
-    expect(path).toMatch(/^user-1\//);
-    expect(fetchMock).not.toHaveBeenCalled();
-  });
-
-  it('Supabase への保存に失敗したら、R2 には書かずにエラーにする', async () => {
-    mockUpload.mockResolvedValue({ data: null, error: { message: 'Upload failed' } });
-
-    await expect(uploadStampImage(USER, 'file:///photo.jpg')).rejects.toThrow('Upload failed');
+    await expect(uploadStampImage(USER, 'file:///photo.jpg')).rejects.toThrow(
+      '写真を保存できませんでした'
+    );
     expect(fetchMock).not.toHaveBeenCalled();
   });
 });
 
-describe('deleteStampImage（Supabase と R2 の両方から消す）', () => {
-  it('Supabase の原本と縮小版を消し、R2 の原本も消す', async () => {
-    await deleteStampImage(SIGNED_PATH);
+describe('getStampImageUrl（表示の控え）', () => {
+  it('R2 の原本を指す（Supabase に無い新しい写真も出せる）', () => {
+    expect(getStampImageUrl(SIGNED_PATH)).toBe(`https://img.goshuinsanpo.com/${SIGNED_PATH}`);
+  });
+});
 
+/*
+ * 前の版で記録した写真は両方にあり、古い版は今も Supabase に上げる。
+ * 片方が消せなくても、もう片方は必ず消しにいき、消し残しは黙らずにエラーにする
+ */
+describe('deleteStampImage（Supabase と R2 の両方から消す）', () => {
+  const expectBothAsked = () => {
     expect(mockRemove).toHaveBeenCalledWith([
       SIGNED_PATH,
       'user-1/thumb-400/1790101744171-au09co.jpg',
@@ -130,18 +139,33 @@ describe('deleteStampImage（Supabase と R2 の両方から消す）', () => {
     expect(mockInvoke).toHaveBeenCalledWith('sign-stamp-upload', {
       body: { action: 'delete', paths: [SIGNED_PATH] },
     });
+  };
+
+  it('Supabase の原本と縮小版を消し、R2 の原本も消す', async () => {
+    await deleteStampImage(SIGNED_PATH);
+
+    expectBothAsked();
+    expect(mockInvoke).toHaveBeenCalledTimes(1);
   });
 
-  it('R2 の削除に失敗しても、エラーにしない（Supabase からは消えている）', async () => {
-    mockInvoke.mockResolvedValue({ data: null, error: new Error('function down') });
+  it('R2 の一時の失敗は、もう1回で消す', async () => {
+    mockInvoke.mockResolvedValueOnce({ data: null, error: new Error('function down') });
 
     await expect(deleteStampImage(SIGNED_PATH)).resolves.toBeUndefined();
+    expect(mockInvoke).toHaveBeenCalledTimes(2);
   });
 
-  it('Supabase の削除に失敗したらエラーにし、R2 は触らない', async () => {
+  it('R2 から消せなければエラーにする（Supabase からは消しておく）', async () => {
+    mockInvoke.mockResolvedValue({ data: null, error: new Error('function down') });
+
+    await expect(deleteStampImage(SIGNED_PATH)).rejects.toThrow('function down');
+    expectBothAsked();
+  });
+
+  it('Supabase から消せなければエラーにする（R2 からは消しておく）', async () => {
     mockRemove.mockResolvedValue({ error: { message: 'storage error' } });
 
     await expect(deleteStampImage(SIGNED_PATH)).rejects.toThrow('storage error');
-    expect(mockInvoke).not.toHaveBeenCalled();
+    expectBothAsked();
   });
 });

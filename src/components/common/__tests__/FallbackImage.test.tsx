@@ -36,6 +36,35 @@ describe('FallbackImage', () => {
     expect(onFinalError).not.toHaveBeenCalled();
   });
 
+  // R2 に無い写真は、R2 の原本も 404 になる。最後に Supabase の原本を見に行く（#227 S4b）
+  it('R2 の原本も出せなければ Supabase の原本に替え、今の URL を知らせる', () => {
+    process.env.EXPO_PUBLIC_SUPABASE_URL = 'https://test.supabase.co';
+    const onFallback = jest.fn();
+    const onFinalError = jest.fn();
+    const { getByTestId } = render(
+      <FallbackImage
+        testID="img"
+        uri={R2}
+        fallbackUri="https://img.goshuinsanpo.com/u/a.jpg"
+        onFallback={onFallback}
+        onFinalError={onFinalError}
+      />
+    );
+
+    fireEvent(getByTestId('img'), 'error');
+    expect(getByTestId('img').props.source.uri).toBe('https://img.goshuinsanpo.com/u/a.jpg');
+
+    fireEvent(getByTestId('img'), 'error');
+    const legacy = 'https://test.supabase.co/storage/v1/object/public/goshuin-images/u/a.jpg';
+    expect(getByTestId('img').props.source.uri).toBe(legacy);
+    expect(onFallback).toHaveBeenLastCalledWith(legacy);
+    expect(onFinalError).not.toHaveBeenCalled();
+
+    fireEvent(getByTestId('img'), 'error');
+    expect(getByTestId('img').props.source.uri).toBe(legacy);
+    expect(onFinalError).toHaveBeenCalledTimes(1);
+  });
+
   it('元も出せなければ諦めを知らせ、取り直さない', () => {
     const onFallback = jest.fn();
     const onFinalError = jest.fn();

@@ -79,7 +79,7 @@ interface GoshuinchoFlipViewProps {
    */
   resolveImageUrl?: (stamp: StampWithSpot) => string;
   /** ページの写真が元の写真に落ちたとき。飛ぶ1枚を出ている URL に合わせるために使う */
-  onImageFallback?: (stampId: string) => void;
+  onImageFallback?: (stampId: string, uri: string) => void;
   /**
    * ページの写真が元の写真ではない方で読めたとき。一時の失敗で落ちたページが、外れて
    * 付け直されたら読めた、を画面に返す（落ちた控えを消す）
@@ -144,7 +144,7 @@ interface FlipPageItemProps {
   imageUrl?: string;
   /** imageUrl が出せなかったときの元の写真（Issue #227 S4a-2） */
   fallbackUrl?: string;
-  onImageFallback?: (stampId: string) => void;
+  onImageFallback?: (stampId: string, uri: string) => void;
   onPrimaryImageLoad?: (stampId: string) => void;
   hidden: boolean;
   reduceMotion: boolean;
@@ -254,7 +254,7 @@ const FlipPageItem = memo(function FlipPageItem({
           reduceMotion={reduceMotion}
           imageUrl={imageUrl ?? ''}
           fallbackUrl={fallbackUrl}
-          onImageFallback={() => onImageFallback?.(page.stamp.id)}
+          onImageFallback={uri => onImageFallback?.(page.stamp.id, uri)}
           onPrimaryImageLoad={() => onPrimaryImageLoad?.(page.stamp.id)}
           spotName={page.stamp.spots.name}
           visitedAt={page.stamp.visited_at}

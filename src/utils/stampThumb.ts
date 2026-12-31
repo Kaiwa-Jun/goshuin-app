@@ -40,3 +40,21 @@ export const STAMP_IMAGE_ORIGIN = 'https://img.goshuinsanpo.com';
 export function stampTransformUrl(imagePath: string, width: number, quality: number): string {
   return `${STAMP_IMAGE_ORIGIN}/cdn-cgi/image/width=${width},quality=${quality},format=webp/${imagePath}`;
 }
+
+/** R2 の原本の URL。変換が使えないときの控え（Issue #227 S4b） */
+export function stampOriginalUrl(imagePath: string): string {
+  return `${STAMP_IMAGE_ORIGIN}/${imagePath}`;
+}
+
+/**
+ * R2 の原本も出せなかったときの、最後の逃げ道（Issue #227 S4b）。
+ *
+ * R2 に無い写真（古い版が Supabase にだけ上げたもの・両方に書いていたころに R2 の側だけ
+ * 失敗したもの）は、Supabase の原本にしか無い。R2 の原本の URL でなければ undefined。
+ * 新しい写真は R2 に必ずあるので、ここまで来ない
+ */
+export function legacyStampUrl(url: string | undefined): string | undefined {
+  const base = `${STAMP_IMAGE_ORIGIN}/`;
+  if (!url?.startsWith(base) || url.startsWith(`${base}cdn-cgi/`)) return undefined;
+  return `${process.env.EXPO_PUBLIC_SUPABASE_URL}/storage/v1/object/public/goshuin-images/${url.slice(base.length)}`;
+}

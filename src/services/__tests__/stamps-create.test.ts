@@ -1,7 +1,6 @@
-import { uploadStampImage, createStamp, fetchPublicStampsBySpotId } from '@services/stamps';
+import { createStamp, fetchPublicStampsBySpotId } from '@services/stamps';
 
 const mockFrom = jest.fn();
-const mockUpload = jest.fn();
 const mockInsert = jest.fn();
 const mockSelect = jest.fn();
 const mockSingle = jest.fn();
@@ -17,51 +16,8 @@ jest.mock('@services/supabase', () => ({
     auth: {
       getUser: () => mockGetUser(),
     },
-    storage: {
-      from: () => ({
-        upload: (...args: unknown[]) => mockUpload(...args),
-      }),
-    },
   },
 }));
-
-describe('uploadStampImage', () => {
-  beforeEach(() => {
-    jest.clearAllMocks();
-  });
-
-  it('returns uploaded path on success', async () => {
-    mockUpload.mockResolvedValue({ data: { path: 'user-1/12345-abc.jpg' }, error: null });
-
-    const result = await uploadStampImage('user-1', 'file:///photo.jpg');
-
-    // FormData ではなくバイト列を渡す（実機の FormData は has() が無く落ちる）
-    expect(mockUpload).toHaveBeenCalledWith(
-      expect.stringMatching(/^user-1\/\d+-[a-z0-9]+\.jpg$/),
-      expect.any(Uint8Array),
-      { contentType: 'image/jpeg' }
-    );
-    expect(typeof result).toBe('string');
-    expect(result).toMatch(/^user-1\//);
-  });
-
-  it('throws error when upload fails', async () => {
-    mockUpload.mockResolvedValue({ data: null, error: { message: 'Upload failed' } });
-
-    await expect(uploadStampImage('user-1', 'file:///photo.jpg')).rejects.toThrow('Upload failed');
-  });
-
-  it('切り分けのため Storage のステータスコードもメッセージに残す', async () => {
-    mockUpload.mockResolvedValue({
-      data: null,
-      error: { message: 'new row violates row-level security policy', statusCode: '403' },
-    });
-
-    await expect(uploadStampImage('user-1', 'file:///photo.jpg')).rejects.toThrow(
-      'new row violates row-level security policy (status=403)'
-    );
-  });
-});
 
 describe('createStamp', () => {
   beforeEach(() => {
