@@ -2,14 +2,19 @@ import { File } from 'expo-file-system';
 
 import { supabase } from '@services/supabase';
 import { describeSupabaseError } from '@/utils/supabaseError';
-import { stampTransformUrl, stampVariantPath, THUMB_DIR, VIEW_DIR } from '@/utils/stampThumb';
+import {
+  stampOriginalUrl,
+  stampTransformUrl,
+  stampVariantPath,
+  THUMB_DIR,
+  VIEW_DIR,
+} from '@/utils/stampThumb';
 import { toUploadableJpeg } from '@/utils/toUploadableJpeg';
 import type { Stamp, StampWithSpot, PublicStampWithUser } from '@/types/supabase';
 
 /**
- * goshuin-images バケットは allowed_mime_types が
- * {image/jpeg, image/png, image/webp} に制限されている。
- * contentType を渡さないと supabase-js の既定値 text/plain で送られて弾かれる
+ * sign-stamp-upload の署名に含まれている形式（supabase/functions/sign-stamp-upload の
+ * CONTENT_TYPE）。違う形式で送ると R2 が 403 を返す
  */
 const STAMP_IMAGE_CONTENT_TYPE = 'image/jpeg';
 
@@ -43,92 +48,69 @@ export async function fetchStampsBySpotId(spotId: string): Promise<Stamp[]> {
   return data as Stamp[];
 }
 
-/**
- * R2 に置くためのキーと署名付き URL（Issue #227 S3）。取れなければ null。
- *
- * S3 のあいだ R2 は写しで、正は Supabase。ここが落ちても記録は止めない
- */
-async function signR2Upload(
-  userId: string,
-  size: number
-): Promise<{ path: string; url: string } | null> {
+/** 電波の一時の途切れで記録を落とさないよう、1回だけやり直す */
+async function withRetry<T>(run: () => Promise<T>): Promise<T> {
   try {
-    const { data, error } = await supabase.functions.invoke('sign-stamp-upload', {
-      body: { action: 'upload', size },
-    });
-    // キーは関数が本人のフォルダの下に決めるが、念のため食い違ったら使わない
-    if (error || typeof data?.path !== 'string' || !data.path.startsWith(`${userId}/`)) {
-      if (error) console.warn('R2 の署名を取得できませんでした:', error.message);
-      return null;
-    }
-    return { path: data.path, url: data.url };
-  } catch (error) {
-    console.warn('R2 の署名を取得できませんでした:', error);
-    return null;
+    return await run();
+  } catch {
+    return run();
   }
+}
+
+/** R2 に置くためのキーと署名付き URL（Issue #227 S3）。キーは関数が決める */
+async function signR2Upload(userId: string, size: number): Promise<{ path: string; url: string }> {
+  const { data, error } = await supabase.functions.invoke('sign-stamp-upload', {
+    body: { action: 'upload', size },
+  });
+  if (error) throw error;
+  // キーは関数が本人のフォルダの下に決めるが、念のため食い違ったら使わない
+  if (typeof data?.path !== 'string' || !data.path.startsWith(`${userId}/`)) {
+    throw new Error('保存先を受け取れませんでした');
+  }
+  return { path: data.path, url: data.url };
 }
 
 async function putToR2(url: string, bytes: Uint8Array): Promise<void> {
-  try {
-    // Content-Type と大きさは署名に含まれている。違うと R2 が 403 を返す
-    const res = await fetch(url, {
-      method: 'PUT',
-      headers: { 'Content-Type': STAMP_IMAGE_CONTENT_TYPE },
-      // RN の fetch の型には Uint8Array が無いが、実行時は通る。supabase-js の upload も
-      // 同じバイト列をそのまま fetch に渡しており、実機で動いている（Issue #118）
-      body: bytes as unknown as BodyInit,
-    });
-    if (!res.ok) console.warn(`R2 へのアップロードに失敗しました (status=${res.status})`);
-  } catch (error) {
-    console.warn('R2 へのアップロードに失敗しました:', error);
-  }
+  // Content-Type と大きさは署名に含まれている。違うと R2 が 403 を返す
+  const res = await fetch(url, {
+    method: 'PUT',
+    headers: { 'Content-Type': STAMP_IMAGE_CONTENT_TYPE },
+    // RN の fetch の型には Uint8Array が無いが、実行時は通る（Issue #118。
+    // FormData を渡すと実機で落ちる。stamps-upload-native.test.ts で再現している）
+    body: bytes as unknown as BodyInit,
+  });
+  if (!res.ok) throw new Error(`status=${res.status}`);
 }
 
 async function deleteFromR2(paths: string[]): Promise<void> {
-  try {
-    const { error } = await supabase.functions.invoke('sign-stamp-upload', {
-      body: { action: 'delete', paths },
-    });
-    if (error) console.warn('R2 から削除できませんでした:', error.message);
-  } catch (error) {
-    console.warn('R2 から削除できませんでした:', error);
-  }
+  const { error } = await supabase.functions.invoke('sign-stamp-upload', {
+    body: { action: 'delete', paths },
+  });
+  if (error) throw new Error(describeSupabaseError(error, '画像の削除に失敗しました'));
 }
 
+/**
+ * 御朱印の写真を R2 に保存し、キーを返す（Issue #227 S4b）。
+ *
+ * 保存先はここだけなので、失敗は必ず例外にする。黙って進むと写真の無い記録ができる。
+ * 呼び出し側（useRecordForm / useStampDetail）は、例外なら記録を作らず入力を残す
+ */
 export async function uploadStampImage(userId: string, imageUri: string): Promise<string> {
-  // ⚠ ここに FormData を渡してはいけない。
-  // supabase-js の Storage クライアントは FormData を受け取ると内部で
-  // `body.has('cacheControl')` を呼ぶが、React Native の FormData ポリフィルは
-  // append / getAll / getParts しか持たず has() が無いため、
-  // 送信前に `TypeError: body.has is not a function` で落ちる。
-  // jest の実行環境は Node の FormData（has() あり）なので、この経路の回帰は
-  // 通常のユニットテストでは検出できない（stamps-upload-native.test.ts で再現している）。
-  //
-  // バイト列を直接渡す経路なら RN でも Node でも同じように通る。
-  //
   // ⚠ 先に JPEG にしておくこと。iPhone の写真は HEIC で、picker の複数選択は
   //   それをそのまま返す。HEIC のまま上げると Web で表示できず、サーバ側で
   //   触るにも毎回復号が要る（Issue #196）
   const bytes = await new File(await toUploadableJpeg(imageUri)).bytes();
 
-  // R2 にも同じキーで置くため、キーは署名と一緒にもらう（Issue #227 S3）。
-  // もらえなければ今までどおり自分で作り、Supabase にだけ上げる
-  const signed = await signR2Upload(userId, bytes.length);
-  const filePath =
-    signed?.path ?? `${userId}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.jpg`;
-
-  const { data, error } = await supabase.storage
-    .from('goshuin-images')
-    .upload(filePath, bytes, { contentType: STAMP_IMAGE_CONTENT_TYPE });
-
-  if (error) {
-    throw new Error(describeSupabaseError(error, '画像のアップロードに失敗しました'));
+  try {
+    const signed = await withRetry(() => signR2Upload(userId, bytes.length));
+    // 同じ URL に送り直す。1回目が実は届いていても、同じ写真で上書きされるだけ
+    await withRetry(() => putToR2(signed.url, bytes));
+    return signed.path;
+  } catch (error) {
+    throw new Error(
+      `写真を保存できませんでした。通信の状態を確かめて、もう一度お試しください（${describeSupabaseError(error)}）`
+    );
   }
-
-  // Supabase に入ってから写す。先に写すと、Supabase の失敗時に R2 にだけ孤児が残る
-  if (signed) await putToR2(signed.url, bytes);
-
-  return data.path;
 }
 
 export async function createStamp(params: {
@@ -216,9 +198,12 @@ export async function fetchStampById(stampId: string): Promise<StampWithSpot> {
   return data as StampWithSpot;
 }
 
+/**
+ * 変換した写真が出せないときの控え。R2 の原本を指す（Issue #227 S4b）。
+ * R2 にも無ければ、出す側（FallbackImage など）が legacyStampUrl で Supabase の原本を見る
+ */
 export function getStampImageUrl(imagePath: string): string {
-  const { data } = supabase.storage.from('goshuin-images').getPublicUrl(imagePath);
-  return data.publicUrl;
+  return stampOriginalUrl(imagePath);
 }
 
 export async function updateStamp(
@@ -280,9 +265,9 @@ export function getStampViewUrl(imagePath: string): string {
   return stampTransformUrl(imagePath, 1200, 78);
 }
 
-export async function deleteStampImage(imagePath: string): Promise<void> {
+async function deleteFromSupabaseStorage(imagePath: string): Promise<void> {
   // 縮小版も一緒に片付ける。残すと持ち主のいないファイルが溜まる。
-  // まだ焼かれていない場合も remove はエラーにならない
+  // 無いファイルを渡しても remove はエラーにならない
   const { error } = await supabase.storage
     .from('goshuin-images')
     .remove([
@@ -291,9 +276,19 @@ export async function deleteStampImage(imagePath: string): Promise<void> {
       stampVariantPath(imagePath, VIEW_DIR),
     ]);
   if (error) throw new Error(error.message);
+}
 
-  // R2 の写しも消す（Issue #227 S3）。失敗しても Supabase からは消えているので止めない
-  await deleteFromR2([imagePath]);
+/**
+ * Supabase と R2 の両方から消す。前の版で記録した写真は両方にあり、古い版は今も
+ * Supabase に上げるため（Issue #227 S4b）。片方が失敗しても、もう片方は消しにいく
+ */
+export async function deleteStampImage(imagePath: string): Promise<void> {
+  const results = await Promise.allSettled([
+    deleteFromSupabaseStorage(imagePath),
+    withRetry(() => deleteFromR2([imagePath])),
+  ]);
+  const failed = results.find(r => r.status === 'rejected');
+  if (failed) throw failed.reason;
 }
 
 /**

@@ -9,6 +9,7 @@ import { JAPAN_PREFECTURE_BOXES, JAPAN_PREFECTURE_PATHS } from '@/constants/japa
 import { useAuth } from '@hooks/useAuth';
 import { usePrefectureStamps } from '@hooks/usePrefectureStamps';
 import { getStampImageUrl, getStampThumbUrl, getStampViewUrl } from '@services/stamps';
+import { legacyStampUrl } from '@/utils/stampThumb';
 import { colors } from '@theme/colors';
 import { borderRadius, spacing } from '@theme/spacing';
 import { typography } from '@theme/typography';
@@ -49,10 +50,15 @@ export function PrefectureDetailScreen({ navigation, route }: Props) {
   const { user } = useAuth();
   const { stamps, stat, isLoading } = usePrefectureStamps(user?.id ?? null, prefecture);
   const [galleryIndex, setGalleryIndex] = useState<number | null>(null);
-  const [thumbMissing, setThumbMissing] = useState<Set<string>>(new Set());
+  /** 小さい方を出せなかった御朱印と、代わりに出す URL（御朱印帳と同じ作法・#227 S4b） */
+  const [thumbMissing, setThumbMissing] = useState<ReadonlyMap<string, string>>(new Map());
 
-  const markThumbMissing = useCallback((id: string) => {
-    setThumbMissing(prev => (prev.has(id) ? prev : new Set(prev).add(id)));
+  const markThumbMissing = useCallback((id: string, imagePath: string) => {
+    setThumbMissing(prev => {
+      const failed = prev.get(id);
+      const next = failed ? legacyStampUrl(failed) : getStampImageUrl(imagePath);
+      return next ? new Map(prev).set(id, next) : prev;
+    });
   }, []);
 
   const handleSeeSpots = () => {
@@ -121,14 +127,12 @@ export function PrefectureDetailScreen({ navigation, route }: Props) {
               >
                 <Image
                   source={{
-                    uri: thumbMissing.has(stamp.id)
-                      ? getStampImageUrl(stamp.image_path)
-                      : getStampThumbUrl(stamp.image_path),
+                    uri: thumbMissing.get(stamp.id) ?? getStampThumbUrl(stamp.image_path),
                   }}
                   style={styles.image}
                   resizeMode="cover"
-                  // R2 に原本が無い（旧バージョンから Supabase にだけ上がった）。元の写真に落として表示を続ける
-                  onError={() => markThumbMissing(stamp.id)}
+                  // R2 の原本、それも無ければ Supabase の原本に落として表示を続ける
+                  onError={() => markThumbMissing(stamp.id, stamp.image_path)}
                   testID={`prefecture-stamp-image-${stamp.id}`}
                 />
               </TouchableOpacity>

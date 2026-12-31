@@ -59,7 +59,7 @@ type GoshuinchoPageProps = {
        */
       fallbackUrl?: string;
       /** 元の写真に替えたとき */
-      onImageFallback?: () => void;
+      onImageFallback?: (uri: string) => void;
       /** imageUrl（元の写真ではない方）が読めたとき。付け直して読めたら落ちた控えを消すため */
       onPrimaryImageLoad?: () => void;
       spotName: string;

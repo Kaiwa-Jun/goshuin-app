@@ -14,11 +14,15 @@ import { colors } from '@theme/colors';
 import { typography } from '@theme/typography';
 import { spacing } from '@theme/spacing';
 import { TYPICAL_STAMP_ASPECT } from '@/constants/stampImage';
+import { legacyStampUrl } from '@/utils/stampThumb';
 
 export interface GalleryImage {
   id: string;
   imageUrl: string;
-  /** imageUrl が出せなかったときに使う。R2 に原本が無い写真（旧バージョン由来）の逃げ道（Issue #227 S4a） */
+  /**
+   * imageUrl が出せなかったときに使う。R2 の原本なら、それも出せないときに Supabase の
+   * 原本を見る（R2 に無い写真の逃げ道。Issue #227 S4b）
+   */
   fallbackUrl?: string;
   userName?: string | null;
   /** 寺社の名前。一覧から飛んでくる文字の行き先になる（Issue #192） */
@@ -116,8 +120,8 @@ function GalleryImageSlot({
   const [loaded, setLoaded] = useState(false);
   const [slow, setSlow] = useState(false);
   /** 縮小版が出せないときに元へ落ちる（Issue #196 / #227 S4a） */
-  const [fellBack, setFellBack] = useState(false);
-  const uri = fellBack && image.fallbackUrl ? image.fallbackUrl : image.imageUrl;
+  const [fallenTo, setFallenTo] = useState<string | null>(null);
+  const uri = fallenTo ?? image.imageUrl;
 
   useEffect(() => {
     if (loaded) return;
@@ -149,10 +153,10 @@ function GalleryImageSlot({
             }).start();
           }}
           onError={() => {
-            if (image.fallbackUrl && !fellBack) {
-              setFellBack(true);
-              onFallback();
-            }
+            const next = fallenTo === null ? image.fallbackUrl : legacyStampUrl(fallenTo);
+            if (!next) return;
+            setFallenTo(next);
+            if (fallenTo === null) onFallback();
           }}
           testID={isCurrent ? 'gallery-image' : undefined}
         />

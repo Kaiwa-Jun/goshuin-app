@@ -17,7 +17,7 @@ jest.mock('@services/stamps', () => ({
   fetchStampsByPrefecture: (...a: unknown[]) => mockFetchStamps(...a),
   getStampThumbUrl: (p: string) => `thumb://${p}`,
   getStampViewUrl: (p: string) => `view://${p}`,
-  getStampImageUrl: (p: string) => `full://${p}`,
+  getStampImageUrl: (p: string) => `https://img.goshuinsanpo.com/${p}`,
 }));
 jest.mock('@services/collection', () => ({
   fetchSpotCountByPrefecture: (...a: unknown[]) => mockFetchSpotCount(...a),
@@ -105,7 +105,14 @@ describe('PrefectureDetailScreen', () => {
     fireEvent(image, 'error');
 
     expect((await findByTestId('prefecture-stamp-image-s1')).props.source.uri).toBe(
-      'full://s1.jpg'
+      'https://img.goshuinsanpo.com/s1.jpg'
+    );
+
+    // R2 の原本も無ければ Supabase の原本へ（#227 S4b）
+    process.env.EXPO_PUBLIC_SUPABASE_URL = 'https://test.supabase.co';
+    fireEvent(await findByTestId('prefecture-stamp-image-s1'), 'error');
+    expect((await findByTestId('prefecture-stamp-image-s1')).props.source.uri).toBe(
+      'https://test.supabase.co/storage/v1/object/public/goshuin-images/s1.jpg'
     );
   });
 

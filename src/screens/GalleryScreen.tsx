@@ -25,6 +25,7 @@ import { useGalleryStamps } from '@hooks/useGalleryStamps';
 import { useGalleryViewMode, type GalleryViewMode } from '@hooks/useGalleryViewMode';
 import { useStampDetail } from '@hooks/useStampDetail';
 import { getStampImageUrl, getStampThumbUrl, getStampViewUrl } from '@services/stamps';
+import { legacyStampUrl } from '@/utils/stampThumb';
 import { Button } from '@components/common/Button';
 import { ImageGalleryModal, GalleryImage } from '@components/common/ImageGalleryModal';
 import { GoshuinchoFlipView, computePageLayout } from '@components/gallery/GoshuinchoFlipView';
@@ -160,17 +161,19 @@ export function GalleryScreen({ navigation }: Props) {
   const [flyingStampId, setFlyingStampId] = useState<string | null>(null);
   /** 詳細を開いたまま、飛ぶ1枚を持ったままにしているか（Issue #192） */
   const [resting, setResting] = useState(false);
-  /** R2 に原本が無い御朱印。元の写真に落として表示を続ける（Issue #194 / #227） */
-  const [thumbMissing, setThumbMissing] = useState<ReadonlySet<string>>(() => new Set());
+  /** 小さい方を出せなかった御朱印と、代わりに出す URL（Issue #194 / #227） */
+  const [thumbMissing, setThumbMissing] = useState<ReadonlyMap<string, string>>(() => new Map());
 
   /**
-   * 一覧のタイルが小さい方を出せなかった。元の写真に落として表示を続ける。
-   * R2 の変換は URL で頼むので焼かせる必要は無く、落ちるのは R2 に原本が無いとき
-   * （旧バージョンのアプリが Supabase にだけ上げた写真と、二重書き込みで R2 の側だけ
-   * 失敗した写真）（Issue #227 S4a）
+   * 一覧のタイルが小さい方を出せなかった。R2 の原本、それも無ければ Supabase の原本に
+   * 落として表示を続ける（Issue #227 S4b）
    */
   const handleThumbMissing = (stamp: StampWithSpot) => {
-    setThumbMissing(prev => (prev.has(stamp.id) ? prev : new Set(prev).add(stamp.id)));
+    setThumbMissing(prev => {
+      const failed = prev.get(stamp.id);
+      const next = failed ? legacyStampUrl(failed) : getStampImageUrl(stamp.image_path);
+      return next ? new Map(prev).set(stamp.id, next) : prev;
+    });
   };
   const [editModalVisible, setEditModalVisible] = useState(false);
   const [deleteModalVisible, setDeleteModalVisible] = useState(false);
@@ -491,8 +494,7 @@ export function GalleryScreen({ navigation }: Props) {
    */
   const imageUrlOf = (stamp: StampWithSpot) => {
     if (isPreview) return previewImageUrl(stamp);
-    if (thumbMissing.has(stamp.id)) return getStampImageUrl(stamp.image_path);
-    return getStampThumbUrl(stamp.image_path);
+    return thumbMissing.get(stamp.id) ?? getStampThumbUrl(stamp.image_path);
   };
 
   /** 押したタイルから詳細へ飛ばす。測れなければ演出を諦めて開く（Issue #192） */
@@ -635,9 +637,9 @@ export function GalleryScreen({ navigation }: Props) {
    * 落ちたのが一時の失敗で、ページが外れて付け直されたら変換が読めた、もあるので、
    * 変換が読めたら控えを消す（#304 の指摘）
    */
-  const flipFellBack = useRef<Set<string>>(new Set());
-  const handleFlipImageFallback = useCallback((stampId: string) => {
-    flipFellBack.current.add(stampId);
+  const flipFellBack = useRef<Map<string, string>>(new Map());
+  const handleFlipImageFallback = useCallback((stampId: string, uri: string) => {
+    flipFellBack.current.set(stampId, uri);
   }, []);
   const handleFlipPrimaryImageLoad = useCallback((stampId: string) => {
     flipFellBack.current.delete(stampId);
@@ -647,9 +649,7 @@ export function GalleryScreen({ navigation }: Props) {
     const stamp = displayStampsRef.current[index];
     if (!stamp) return;
     // 飛ぶ1枚は、ページに出ているもの（R2 の 1200、落ちたページは元の写真）と同じ URL
-    const imageUrl = flipFellBack.current.has(stamp.id)
-      ? getStampImageUrl(stamp.image_path)
-      : getStampViewUrl(stamp.image_path);
+    const imageUrl = flipFellBack.current.get(stamp.id) ?? getStampViewUrl(stamp.image_path);
     // 蛇腹は contain。枠（1:1.5）と写真（3:4）がずれるので、
     // 写真が実際に占めているところから飛ばす（Issue #202）
     openStampRef.current(index, stamp, 'contain', imageUrl);

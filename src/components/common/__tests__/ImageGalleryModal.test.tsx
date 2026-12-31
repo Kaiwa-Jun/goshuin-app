@@ -85,6 +85,26 @@ describe('ImageGalleryModal', () => {
     expect(onImageFallback).toHaveBeenCalledTimes(1);
   });
 
+  it('R2 の原本も出せなければ、Supabase の原本に落ちる（#227 S4b）', () => {
+    process.env.EXPO_PUBLIC_SUPABASE_URL = 'https://test.supabase.co';
+    const images: GalleryImage[] = [
+      {
+        id: 'old',
+        imageUrl: 'https://img.goshuinsanpo.com/cdn-cgi/image/width=1200/u/old.jpg',
+        fallbackUrl: 'https://img.goshuinsanpo.com/u/old.jpg',
+        visitedAt: '2024-06-15',
+      },
+    ];
+    const { getByTestId } = render(<ImageGalleryModal {...defaultProps} images={images} />);
+
+    fireEvent(getByTestId('gallery-image'), 'error');
+    fireEvent(getByTestId('gallery-image'), 'error');
+
+    expect(getByTestId('gallery-image').props.source.uri).toBe(
+      'https://test.supabase.co/storage/v1/object/public/goshuin-images/u/old.jpg'
+    );
+  });
+
   it('visible=false で何も表示されないこと', () => {
     const { queryByTestId } = render(<ImageGalleryModal {...defaultProps} visible={false} />);
     expect(queryByTestId('gallery-image')).toBeNull();

@@ -1,4 +1,11 @@
-import { stampTransformUrl, stampVariantPath, THUMB_DIR, VIEW_DIR } from '@utils/stampThumb';
+import {
+  legacyStampUrl,
+  stampOriginalUrl,
+  stampTransformUrl,
+  stampVariantPath,
+  THUMB_DIR,
+  VIEW_DIR,
+} from '@utils/stampThumb';
 
 describe('stampVariantPath', () => {
   it('持ち主フォルダの下に掘る', () => {
@@ -34,5 +41,33 @@ describe('stampTransformUrl', () => {
 
   it('縮小版のフォルダには掘らない（R2 には原本しか無い）', () => {
     expect(stampTransformUrl('u/x.jpg', 1200, 78)).not.toContain(VIEW_DIR);
+  });
+});
+
+/*
+ * R2 に無い写真（古い版が Supabase にだけ上げたもの・R2 の書き込みだけ失敗したもの）の
+ * 最後の逃げ道。R2 の原本が出せなかったときにだけ使う（Issue #227 S4b）
+ */
+describe('legacyStampUrl', () => {
+  const before = process.env.EXPO_PUBLIC_SUPABASE_URL;
+  beforeAll(() => {
+    process.env.EXPO_PUBLIC_SUPABASE_URL = 'https://test.supabase.co';
+  });
+  afterAll(() => {
+    if (before === undefined) delete process.env.EXPO_PUBLIC_SUPABASE_URL;
+    else process.env.EXPO_PUBLIC_SUPABASE_URL = before;
+  });
+
+  it('R2 の原本の URL から、同じキーの Supabase の公開 URL を作る', () => {
+    expect(legacyStampUrl(stampOriginalUrl('u/1-a.jpg'))).toBe(
+      'https://test.supabase.co/storage/v1/object/public/goshuin-images/u/1-a.jpg'
+    );
+  });
+
+  it('R2 の原本ではない URL（変換・ほかの写真・手元の写真）には作らない', () => {
+    expect(legacyStampUrl(stampTransformUrl('u/1-a.jpg', 400, 70))).toBeUndefined();
+    expect(legacyStampUrl('https://upload.example/x.jpg')).toBeUndefined();
+    expect(legacyStampUrl('file:///x.jpg')).toBeUndefined();
+    expect(legacyStampUrl(undefined)).toBeUndefined();
   });
 });
