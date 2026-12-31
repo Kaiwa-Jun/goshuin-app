@@ -28,8 +28,8 @@ die() {
 extra_counts() {
   query <<'SQL'
 select 'auth.users のトリガー', count(*) from pg_trigger t
-  join pg_proc p on p.oid = t.tgfoid
-  where t.tgrelid = 'auth.users'::regclass and not t.tgisinternal and p.pronamespace = 'public'::regnamespace
+  join pg_proc p on p.oid = t.tgfoid join pg_class c on c.oid = t.tgrelid
+  where c.relname = 'users' and c.relnamespace = 'auth'::regnamespace and not t.tgisinternal and p.pronamespace = 'public'::regnamespace
 union all
 select 'storage のポリシー', count(*) from pg_policies where schemaname = 'storage'
 union all

@@ -73,4 +73,4 @@ scripts/db-backup/setup.sh
 gh variable set DB_BACKUP_ENABLED --repo Kaiwa-Jun/goshuin-app --body false
 ```
 
-毎日の実行が止まる。続けて完全に片づけるときは、Cloudflare の鍵 `goshuin-db-backup` を消し、Supabase の SQL Editor で `drop owned by goshuin_backup; drop role goshuin_backup;` を流す。置いてあるバックアップは 35 日で消える。
+毎日の実行が止まる。続けて完全に片づけるときは、Cloudflare の鍵 `goshuin-db-backup` を消し、Supabase の SQL Editor で `drop schema goshuin_backup cascade; drop owned by goshuin_backup; drop role goshuin_backup;` を流す。置いてあるバックアップは 35 日で消える。

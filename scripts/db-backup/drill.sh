@@ -2,7 +2,7 @@
 # 復元の練習。作り物のデータだけで、書き出し → 暗号化 → 保存 → 復号 → 復元 → 突き合わせを通す。
 #   使い方: scripts/db-backup/drill.sh   （要: docker・supabase・age・aws・node・python3）
 #
-# 本番には一切つながらない。使い捨ての DB を 2 つ立て、最後に消す。
+# 本番には一切つながらない。使い捨ての DB を立て、最後に消す。
 # PR でこのフォルダを変えたときは db-backup-drill.yml が同じものを流す
 source "$(dirname "$0")/lib.sh"
 here=$(cd "$(dirname "$0")" && pwd)
@@ -11,7 +11,7 @@ work=$(mktemp -d "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/db-drill.XXXXXX")
 store_pid=''
 cleanup() {
   [ -z "$store_pid" ] || kill "$store_pid" 2>/dev/null || true
-  for n in src dst; do "$here/throwaway-db.sh" stop "$n" "$work/$n" >/dev/null 2>&1 & done
+  for n in src dst verify; do "$here/throwaway-db.sh" stop "$n" "$work/$n" >/dev/null 2>&1 & done
   wait
   rm -rf "$work"
 }
@@ -46,16 +46,20 @@ printf %s "$password" | node "$here/role-sql.mjs" | as src query
 reader() { (source "$work/src/env" && export PGUSER=goshuin_backup PGPASSWORD="$password" && "$@"); }
 reader query <<<"begin read write; delete from public.stamps;" 2>/dev/null && die 'バックアップ用のロールで消せてしまう'
 reader query <<<"begin read write; update auth.users set email = 'x';" 2>/dev/null && die 'バックアップ用のロールで書けてしまう'
-reader query <<<"select decrypted_secret from vault.decrypted_secrets;" 2>/dev/null && die 'バックアップ用のロールで Vault の秘密が読めてしまう'
-echo '✓ 書けない・消せない・Vault の秘密を読めない'
+for t in vault.decrypted_secrets vault.secrets auth.sessions auth.refresh_tokens auth.users storage.objects; do
+  reader query <<<"select * from $t limit 1;" >/dev/null 2>&1 && die "バックアップ用のロールで $t が読めてしまう"
+done
+reader query <<<"select goshuin_backup.auth_rows('sessions');" >/dev/null 2>&1 && die 'バックアップ用の関数でセッションが読めてしまう'
+as src query <<<"set role authenticated; select goshuin_backup.auth_rows('users');" >/dev/null 2>&1 && die 'アプリの利用者がバックアップ用の関数を呼べてしまう'
+echo '✓ 書けない・消せない・Vault の秘密とログイン中のトークンを読めない'
 
-echo '== バックアップを流す（保存先は、この場だけの偽の R2）'
+echo '== バックアップを流す（保存先は、この場だけの偽の R2。「復元も確かめる」も一緒に通す）'
 mkdir "$work/store"
 python3 "$here/drill-store.py" "$work/store" "$work/port" &
 store_pid=$!
 for _ in $(seq 50); do [ -s "$work/port" ] && break; sleep 0.1; done
 age-keygen -o "$work/key" 2>/dev/null
-AGE_RECIPIENT=$(age-keygen -y "$work/key") R2_ACCOUNT_ID=drill AWS_ACCESS_KEY_ID=drill AWS_SECRET_ACCESS_KEY=drill \
+AGE_RECIPIENT=$(age-keygen -y "$work/key") R2_ACCOUNT_ID=drill AWS_ACCESS_KEY_ID=drill AWS_SECRET_ACCESS_KEY=drill VERIFY_RESTORE=true \
   R2_ENDPOINT="http://127.0.0.1:$(cat "$work/port")" reader "$here/backup.sh" | tee "$work/log"
 file=$(ls "$work"/store/goshuin-db-*.age)
 [ "$(head -c 21 "$file")" = 'age-encryption.org/v1' ] || die '保存したファイルが暗号化されていない'

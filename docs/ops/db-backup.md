@@ -8,7 +8,7 @@
 
 毎日 3:37 ごろ（日本時間）、GitHub Actions の [`db-backup`](../../.github/workflows/db-backup.yml) が次を行う。
 
-1. 読むだけのロール `goshuin_backup` で DB を書き出す
+1. 読むだけのロール `goshuin_backup` で DB を書き出す。読めるのは書き出す表だけで、ログイン中のトークン・Vault の秘密は読めない（`scripts/db-backup/role-sql.mjs`）
 2. 公開鍵で暗号化する。**開けるのは、オーナーが持っている秘密鍵だけ**（GitHub にも Cloudflare にも無い）
 3. 非公開の R2 バケット `goshuin-db-backup` に `goshuin-db-<日時>.tar.gz.age` の名前で置く。35 日たつと消える
 
@@ -16,17 +16,17 @@
 
 ### 入っているもの・いないもの
 
-| もの                                                     | 入るか       | 理由・戻し方                                                                                                                  |
-| -------------------------------------------------------- | ------------ | ----------------------------------------------------------------------------------------------------------------------------- |
-| `public` の表・関数・RLS のポリシー・拡張機能            | 入る         | 自動で戻る                                                                                                                    |
-| 利用者（`auth.users`）と Apple / Google との対応         | 入る         | 自動で戻る。ID がそのままなので、同じ Apple / Google でログインすれば自分の記録が見える                                       |
-| `auth.users` のトリガー・`storage` のポリシーとバケット  | 入る         | 公式の書き出しに入らないので、別に取り出している。自動で戻る                                                                  |
-| migration の履歴                                         | 入る         | 自動で戻る                                                                                                                    |
-| cron の job（2 本）                                      | 入る         | **自動では戻さない**。中の URL が前のプロジェクトのまま動くため。§4 の 6                                                      |
-| Vault の秘密（`service_role_key`）                       | **入らない** | プロジェクトごとに違う値なので、新しい値を入れ直す。§4 の 6                                                                   |
-| ログイン中のセッション・トークン・ログイン履歴           | **入らない** | 別のプロジェクトでは使えず、漏れたときの害だけが残る。復元の後は、全員がログインし直す                                        |
-| 写真の本体                                               | **入らない** | R2 の `goshuin-images` にある。`stamps.image_path` が場所を持つ                                                               |
-| Edge Functions の中身と secrets・Auth の設定・API のキー | **入らない** | 中身はリポから deploy する。secrets と Auth の設定（Apple / Google の ID）は入れ直す。名前は `supabase/functions/` のコードで |
+| もの                                                     | 入るか       | 理由・戻し方                                                                                                                        |
+| -------------------------------------------------------- | ------------ | ----------------------------------------------------------------------------------------------------------------------------------- |
+| `public` の表・関数・RLS のポリシー・拡張機能            | 入る         | 自動で戻る                                                                                                                          |
+| 利用者（`auth.users`）と Apple / Google との対応         | 入る         | 自動で戻る。ID がそのままなので、同じ Apple / Google でログインすれば自分の記録が見える                                             |
+| `auth.users` のトリガー・`storage` のポリシーとバケット  | 入る         | 公式の書き出しに入らないので、別に取り出している。自動で戻る                                                                        |
+| migration の履歴                                         | 入る         | 自動で戻る                                                                                                                          |
+| cron の job（2 本）                                      | 入る         | **自動では戻さない**。中の URL が前のプロジェクトのまま動くため。§4 の 6                                                            |
+| Vault の秘密（`service_role_key`）                       | **入らない** | プロジェクトごとに違う値なので、新しい値を入れ直す。§4 の 6                                                                         |
+| ログイン中のセッション・トークン・ログイン履歴           | **入らない** | 別のプロジェクトでは使えず、漏れたときの害だけが残る。復元の後は、全員がログインし直す                                              |
+| 写真の本体                                               | **入らない** | R2 の `goshuin-images` にある。`stamps.image_path` が場所を持つ                                                                     |
+| Edge Functions の中身と secrets・Auth の設定・API のキー | **入らない** | 中身はリポから deploy する。secrets と Auth の設定（Apple / Google の ID）は入れ直す。名前は `supabase/functions/` のコードで分かる |
 
 ## 2. 動いているかを確かめる（週に 1 回）
 
@@ -60,6 +60,7 @@ Supabase は、使われない無料プロジェクトを停止する。公式�
 | `… が無い（environment「db-backup」の secrets を確かめる）`  | 鍵が消えている。[db-backup-setup.md](db-backup-setup.md) の 3 をもう一度流す                           |
 | `password authentication failed`・`Tenant or user not found` | ロールのパスワードかつなぎ先が違う。同じく 3 をもう一度流す                                            |
 | `connection … timed out`・`project is paused`                | Supabase が止まっているか障害。Dashboard を開く                                                        |
+| `permission denied for …`                                    | 読む権限の無い表が増えた。同じく 3 をもう一度流す                                                      |
 | `server version mismatch`                                    | Supabase の PostgreSQL が 18 以降に上がった。`scripts/db-backup/lib.sh` の `PG_IMAGE` を新しい版にする |
 | `書き出しに入らないスキーマがある`                           | `public` 以外の自前のスキーマが増えた。`scripts/db-backup/dump.sh` に足す                              |
 | `AccessDenied`・`NoSuchBucket`                               | R2 の鍵かバケット。Cloudflare の画面で確かめ、3 をもう一度流す                                         |
@@ -109,4 +110,4 @@ brew install age   # 初回だけ
 scripts/db-backup/drill.sh
 ```
 
-作り物のデータだけで、使い捨ての DB を 2 つ立てて「書き出し → 暗号化 → 保存 → 復号 → 復元」を通し、全部の行・ポリシー・関数・トリガー・権限が元と同じかを突き合わせる。本番にはつながらない。`scripts/db-backup/` か migration を変えた PR では、GitHub の上で同じものが動く（`db-backup-drill`）。
+作り物のデータだけで、使い捨ての DB を立てて「書き出し → 暗号化 → 保存 → 復号 → 復元」を通し、全部の行・ポリシー・関数・トリガー・権限が元と同じかを突き合わせる。本番にはつながらない。`scripts/db-backup/` か migration を変えた PR では、GitHub の上で同じものが動く（`db-backup-drill`）。

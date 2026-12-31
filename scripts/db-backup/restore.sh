@@ -23,7 +23,7 @@ echo '✓ 復号'
   echo 'RESET ALL;'
   cat "$work/schema.sql"
   echo 'RESET ALL; SET session_replication_role = replica;'
-  cat "$work/data.sql"
+  cat "$work/auth.sql" "$work/data.sql"
   echo 'RESET ALL;'
   cat "$work/managed.sql" "$work/migrations.sql"
 } | pg psql -X -q --single-transaction -v ON_ERROR_STOP=1 -v VERBOSITY=terse >/dev/null
