@@ -10,7 +10,7 @@ file="${1:?バックアップのファイルを渡す}" key="${2:?age の秘密�
 work=$(mktemp -d "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/db-restore.XXXXXX")
 trap 'rm -rf "$work"' EXIT
 
-used=$(query <<<"select (select count(*) from pg_tables where schemaname = 'public') + (select count(*) from auth.users);")
+used=$(query <<<"select (select count(*) from pg_tables where schemaname = 'public') + (select count(*) from auth.users) + (select count(*) from storage.buckets);")
 [ "$used" = 0 ] || die '復元先が空ではない。新しいプロジェクトを作って、そこへ戻す'
 
 age -d -i "$key" "$file" | tar -xz -C "$work"

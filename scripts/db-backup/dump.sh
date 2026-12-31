@@ -19,6 +19,15 @@ SQL
 )
 [ -z "$unknown" ] || die "書き出しに入らないスキーマがある: $unknown（dump.sh に足す）"
 
+# DB で直接数えた、表ごとの件数
+live_counts() {
+  {
+    query <<<"select format('select %L, count(*) from %I.%I;', schemaname || '.' || tablename, schemaname, tablename) from pg_tables where schemaname = 'public';"
+    echo "select 'storage.buckets', count(*) from storage.buckets;"
+    for t in users identities; do echo "select 'auth.$t', count(*) from goshuin_backup.auth_rows('$t');"; done
+  } | query >"$1"
+}
+
 # 1. ロール（パスワードは入らない）。Supabase が作るロールは復元先にもあるので外す
 pg pg_dumpall --roles-only --no-role-passwords --no-comments --quote-all-identifier |
   sed -E -e 's/^\\(un)?restrict .*$/-- &/' \
@@ -48,11 +57,13 @@ rm "$out/schema.raw.sql"
 # 3. 中身。auth は「利用者」と「Apple / Google との対応」だけ。
 #    セッションやトークンの表は入れない（別のプロジェクトでは使えず、漏れたときの害だけが残る）。
 #    storage.objects も入れない（写真の本体は R2 にあり、行だけ戻しても開けない）
+live_counts "$out/before"
 #    auth を先に取る。間に登録した人が居ても、profile の無い利用者ができないようにするため
 query <<<"select goshuin_backup.auth_rows('users'); select goshuin_backup.auth_rows('identities');" >"$out/auth.sql"
 pg pg_dump --data-only --quote-all-identifier --table 'public.*' --table storage.buckets |
   sed -E 's/^\\(un)?restrict .*$/-- &/' >"$out/data.sql"
 grep -q 'PostgreSQL database dump complete' "$out/data.sql" || die 'data の書き出しが途中で切れた'
+live_counts "$out/after"
 
 # 4. 公式の書き出しに入らないもの: auth.users のトリガーと、storage のポリシー
 query >"$out/managed.sql" <<'SQL'
@@ -87,7 +98,13 @@ SQL
   extra_counts
 } >"$out/counts.txt"
 
-# 空の書き出しを「成功」にしない
+# 取りこぼしを「成功」にしない。書き出しの直前と直後に DB で数えた件数の間に入っているかを見る
+# （利用者が使っている最中に増減した分は、間に入る）。名前だけを出し、件数は出さない
+missed=$(awk -F'|' 'FILENAME == ARGV[1] { b[$1] = $2; next } FILENAME == ARGV[2] { a[$1] = $2; next } { c[$1] = $2 }
+  END { for (t in a) { lo = b[t] + 0; hi = a[t] + 0; if (lo > hi) { x = lo; lo = hi; hi = x }
+    if (!(t in c) || c[t] + 0 < lo || c[t] + 0 > hi) print t } }' "$out/before" "$out/after" "$out/counts.txt" | sort | paste -sd, -)
+[ -z "$missed" ] || die "DB の件数と書き出しが合わない: $missed"
+rm "$out/before" "$out/after"
 for t in auth.users auth.identities public.profiles public.spots public.stamps public.goshuincho; do
   grep -qE "^$t\|[1-9]" "$out/counts.txt" || die "$t の中身が書き出されていない"
 done

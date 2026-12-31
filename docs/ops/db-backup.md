@@ -55,16 +55,17 @@ Supabase は、使われない無料プロジェクトを停止する。公式�
 
 失敗すると、リポに Issue「DB のバックアップが失敗しています」が立ち、オーナーに割り当てられる（GitHub からメール）。続いている間は、同じ Issue に書き足される。
 
-| ログの言葉                                                   | 意味と直し方                                                                                           |
-| ------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------ |
-| `… が無い（environment「db-backup」の secrets を確かめる）`  | 鍵が消えている。[db-backup-setup.md](db-backup-setup.md) の 3 をもう一度流す                           |
-| `password authentication failed`・`Tenant or user not found` | ロールのパスワードかつなぎ先が違う。同じく 3 をもう一度流す                                            |
-| `connection … timed out`・`project is paused`                | Supabase が止まっているか障害。Dashboard を開く                                                        |
-| `permission denied for …`                                    | 読む権限の無い表が増えた。同じく 3 をもう一度流す                                                      |
-| `server version mismatch`                                    | Supabase の PostgreSQL が 18 以降に上がった。`scripts/db-backup/lib.sh` の `PG_IMAGE` を新しい版にする |
-| `書き出しに入らないスキーマがある`                           | `public` 以外の自前のスキーマが増えた。`scripts/db-backup/dump.sh` に足す                              |
-| `AccessDenied`・`NoSuchBucket`                               | R2 の鍵かバケット。Cloudflare の画面で確かめ、3 をもう一度流す                                         |
-| `件数が合わない`（復元も確かめたときだけ）                   | 書き出しと復元が食い違った。**一番重い**。`scripts/db-backup/drill.sh` を手元で流して再現する          |
+| ログの言葉                                                   | 意味と直し方                                                                                                                          |
+| ------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------- |
+| `… が無い（environment「db-backup」の secrets を確かめる）`  | 鍵が消えている。[db-backup-setup.md](db-backup-setup.md) の 3 をもう一度流す                                                          |
+| `password authentication failed`・`Tenant or user not found` | ロールのパスワードかつなぎ先が違う。同じく 3 をもう一度流す                                                                           |
+| `connection … timed out`・`project is paused`                | Supabase が止まっているか障害。Dashboard を開く                                                                                       |
+| `permission denied for …`                                    | 読む権限の無い表が増えた。同じく 3 をもう一度流す                                                                                     |
+| `server version mismatch`                                    | Supabase の PostgreSQL が 18 以降に上がった。`scripts/db-backup/lib.sh` の `PG_IMAGE` を新しい版にする                                |
+| `書き出しに入らないスキーマがある`                           | `public` 以外の自前のスキーマが増えた。`scripts/db-backup/dump.sh` に足す                                                             |
+| `AccessDenied`・`NoSuchBucket`                               | R2 の鍵かバケット。Cloudflare の画面で確かめ、3 をもう一度流す                                                                        |
+| `DB の件数と書き出しが合わない`                              | 書き出しが一部の行か表を取りこぼしている。そのファイルは保存されていない。もう一度流しても出るなら `scripts/db-backup/dump.sh` を直す |
+| `件数が合わない`（復元も確かめたときだけ）                   | 書き出しと復元が食い違った。**一番重い**。`scripts/db-backup/drill.sh` を手元で流して再現する                                         |
 
 直したら `gh workflow run db-backup.yml --repo Kaiwa-Jun/goshuin-app` で 1 回流し、成功したら Issue を閉じる。
 

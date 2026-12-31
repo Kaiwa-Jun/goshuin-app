@@ -83,7 +83,8 @@ jobs:
             見る所と直し方は docs/ops/db-backup.md の「失敗したとき」。直って 1 回成功したら、この Issue を閉じてください。
         run: |
           # 誰でも Issue を立てられるので、この workflow が立てたものだけを使い回す（同じ題の Issue で知らせを横取りされない）
-          number=$(gh issue list --app github-actions --state open --limit 200 --json number,title --jq 'map(select(.title == env.TITLE))[0].number // empty')
+          number=$(gh api -X GET "repos/$GH_REPO/issues" -f 'creator=github-actions[bot]' -f state=open -f per_page=100 \
+            --jq 'map(select(.title == env.TITLE and (.pull_request | not)))[0].number // empty')
           if [ -n "$number" ]; then
             gh issue comment "$number" --body "@$OWNER $BODY"
           else
