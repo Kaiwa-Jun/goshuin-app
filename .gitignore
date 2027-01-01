@@ -70,3 +70,6 @@ __pycache__/
 
 # 運用の覚え書き（鍵のありか・ID。手元だけ。公開のリポには上げない。docs/ops/README.md）
 docs/ops/PRIVATE.md
+
+# wrangler（Cloudflare）の一時ファイル
+.wrangler/

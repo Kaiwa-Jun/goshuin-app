@@ -6,6 +6,7 @@ on:
   pull_request:
     paths:
       - 'scripts/db-backup/**'
+      - 'workers/db-backup/**'
       - '.github/workflows/db-backup*.yml'
       - 'supabase/migrations/**'
 
@@ -26,5 +27,13 @@ jobs:
       - uses: supabase/setup-cli@689adcfb80d947100a1eab127289b97d1fb07b13 # v3.2.0
         with:
           version: 2.118.0
+
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 24
+
+      - name: 受け取り口（Cloudflare Worker）のテスト
+        working-directory: workers/db-backup
+        run: npm ci --no-audit --no-fund && npm test
 
       - run: scripts/db-backup/drill.sh

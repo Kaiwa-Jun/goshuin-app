@@ -1,0 +1,16 @@
+// DB のバックアップの受け取り口。手順と仕組み: docs/ops/db-backup.md
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "goshuin-db-backup",
+  "main": "src/index.mjs",
+  "compatibility_date": "2026-12-01",
+  // 入口は 1 つだけ。workers.dev と、版ごとの確認用の URL は出さない
+  "routes": [{ "pattern": "db-backup.goshuinsanpo.com", "custom_domain": true }],
+  "workers_dev": false,
+  "preview_urls": false,
+  // さわれるバケットはこれだけ
+  "r2_buckets": [{ "binding": "BUCKET", "bucket_name": "goshuin-db-backup" }],
+  // 要求の中身やヘッダーを記録に残さない
+  "observability": { "enabled": false },
+  "send_metrics": false,
+}

@@ -31,6 +31,8 @@ jobs:
     environment: db-backup
     permissions:
       contents: read
+      # 受け取り口（workers/db-backup）に見せる身分証を、GitHub から受け取るため
+      id-token: write
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -55,9 +57,6 @@ jobs:
           PGDATABASE: postgres
           PGSSLMODE: require
           AGE_RECIPIENT: ${{ secrets.AGE_RECIPIENT }}
-          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
-          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
-          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
           VERIFY_RESTORE: ${{ inputs.verify_restore || false }}
 
   # 失敗したら Issue を立ててオーナーに割り当てる（GitHub からメールが届く）。続く間は同じ Issue に書き足す

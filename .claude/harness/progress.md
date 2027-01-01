@@ -315,3 +315,4 @@
 - 2026-10-15: **1.3.0 の仕上げ（ビルドの前まで）**。App Store Connect の 1.3.0（提出準備中）に、英語（en-US）の掲載文・日本語のキーワードの入れ替え（PR #333）・スクショ 4 枚・What's New（日本語・英語）を入れ、マーケティング URL とプライバシーポリシーの URL（説明文の中も）を goshuinsanpo.com に書き換えた（サポート URL は GitHub の Issues のまま）。`app.json` の version を 1.3.0 に。文面は `docs/project/store-metadata.md`。残り: EAS の本番ビルド（`npm ci` のあと）→ ビルドを 1.3.0 に付ける → オーナーに見せてから審査に出す
 - 2026-12-23: **1.4.1 の準備（ビルド・審査はまだ）**。記録画面の寺社の欄の直し 2 つ（読み込み中に「候補が見つかりません」と出さない・今いる所が分からないとき仙台の寺社を並べない）。サブタイトル・キーワードの案と What's New（`docs/project/store-metadata.md`。オーナーの OK 待ち）、App 内イベントの調べ（`docs/project/in-app-event.md`。この冬は見送り）。`app.json` を 1.4.1 に。未確認: 実機とシミュレータでの見た目
 - 2026-12-31: DB の自前のバックアップ（毎日・暗号化して非公開の R2 へ）と復元の手順を足した。動き出すのは、オーナーが `docs/ops/db-backup-setup.md` を終えてから。手順は `docs/ops/db-backup.md`。
+- 2027-01-01: バックアップの保存を、R2 の鍵ではなく Cloudflare Worker（`workers/db-backup`）と GitHub の身分証（OIDC）に変えた。手元のテストと復元の練習は通過。**未検証**: 本物の Worker の deploy・本物の GitHub の身分証での保存・`setup.sh` の通し。
