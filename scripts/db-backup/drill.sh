@@ -1,16 +1,19 @@
 #!/usr/bin/env bash
 # 復元の練習。作り物のデータだけで、書き出し → 暗号化 → 保存 → 復号 → 復元 → 突き合わせを通す。
-#   使い方: scripts/db-backup/drill.sh   （要: docker・supabase・age・aws・node・python3）
+#   使い方: scripts/db-backup/drill.sh   （要: docker・supabase・age・jq・Node 22.19 以上）
 #
 # 本番には一切つながらない。使い捨ての DB を立て、最後に消す。
 # PR でこのフォルダを変えたときは db-backup-drill.yml が同じものを流す
 source "$(dirname "$0")/lib.sh"
 here=$(cd "$(dirname "$0")" && pwd)
 repo=$(cd "$here/../.." && pwd)
+source "$here/node22.sh"
+worker="$repo/workers/db-backup"
+[ -d "$worker/node_modules" ] || (cd "$worker" && npm ci --no-audit --no-fund >/dev/null)
 work=$(mktemp -d "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/db-drill.XXXXXX")
-store_pid=''
+server_pid=''
 cleanup() {
-  [ -z "$store_pid" ] || kill "$store_pid" 2>/dev/null || true
+  [ -z "$server_pid" ] || kill "$server_pid" 2>/dev/null || true
   for n in src dst verify; do "$here/throwaway-db.sh" stop "$n" "$work/$n" >/dev/null 2>&1 & done
   wait
   rm -rf "$work"
@@ -53,17 +56,27 @@ reader query <<<"select goshuin_backup.auth_rows('sessions');" >/dev/null 2>&1 &
 as src query <<<"set role authenticated; select goshuin_backup.auth_rows('users');" >/dev/null 2>&1 && die 'アプリの利用者がバックアップ用の関数を呼べてしまう'
 echo '✓ 書けない・消せない・Vault の秘密とログイン中のトークンを読めない'
 
-echo '== バックアップを流す（保存先は、この場だけの偽の R2。「復元も確かめる」も一緒に通す）'
-mkdir "$work/store"
-python3 "$here/drill-store.py" "$work/store" "$work/port" &
-store_pid=$!
-for _ in $(seq 50); do [ -s "$work/port" ] && break; sleep 0.1; done
+echo '== バックアップを流す（GitHub と Cloudflare は、この場だけの偽物。受け取り口は本番と同じコード。「復元も確かめる」も一緒に通す）'
+node "$worker/test/drill-server.mjs" "$work/server" >"$work/server.log" 2>&1 &
+server_pid=$!
+for _ in $(seq 150); do [ -s "$work/server" ] && break; sleep 0.2; done
+[ -s "$work/server" ] || { cat "$work/server.log"; die '受け取り口を立てられない'; }
+# shellcheck disable=SC1091
+source "$work/server"
 age-keygen -o "$work/key" 2>/dev/null
-AGE_RECIPIENT=$(age-keygen -y "$work/key") R2_ACCOUNT_ID=drill AWS_ACCESS_KEY_ID=drill AWS_SECRET_ACCESS_KEY=drill VERIFY_RESTORE=true \
-  R2_ENDPOINT="http://127.0.0.1:$(cat "$work/port")" reader "$here/backup.sh" | tee "$work/log"
-file=$(ls "$work"/store/goshuin-db-*.age)
+AGE_RECIPIENT=$(age-keygen -y "$work/key") VERIFY_RESTORE=true reader "$here/backup.sh" | tee "$work/log"
+name=$(curl -sS "$STORED")
+grep -qx "✓ 保存: $name" "$work/log" || die 'ログの名前と、置かれたファイルが合わない'
+file="$work/$name"
+curl -sS "$STORED/$name" -o "$file"
 [ "$(head -c 21 "$file")" = 'age-encryption.org/v1' ] || die '保存したファイルが暗号化されていない'
 grep -q 'drill-user' "$file" "$work/log" && die '保存したファイルかログに、利用者の値が残っている'
+
+echo '== 別のブランチの身分証では置けない'
+ACTIONS_ID_TOKEN_REQUEST_URL="$ACTIONS_ID_TOKEN_REQUEST_URL&claims=%7B%22ref%22%3A%22refs%2Fheads%2Fx%22%7D" \
+  "$here/upload.sh" "$file" 2>"$work/refused" && die '別のブランチから置けてしまう'
+grep -q '断られた（403）' "$work/refused" || die '断られ方が違う'
+[ "$(curl -sS "$STORED")" = "$name" ] || die '断ったのにファイルが増えている'
 
 echo '== 違う鍵では戻せない'
 age-keygen -o "$work/wrong" 2>/dev/null

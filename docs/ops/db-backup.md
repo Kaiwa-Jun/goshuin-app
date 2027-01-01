@@ -10,7 +10,7 @@
 
 1. 読むだけのロール `goshuin_backup` で DB を書き出す。読めるのは書き出す表だけで、ログイン中のトークン・Vault の秘密は読めない（`scripts/db-backup/role-sql.mjs`）
 2. 公開鍵で暗号化する。**開けるのは、オーナーが持っている秘密鍵だけ**（GitHub にも Cloudflare にも無い）
-3. 非公開の R2 バケット `goshuin-db-backup` に `goshuin-db-<日時>.tar.gz.age` の名前で置く。35 日たつと消える
+3. 受け取り口（§6）へ送り、非公開の R2 バケット `goshuin-db-backup` に `goshuin-db-<日時>.tar.gz.age` の名前で置く。35 日たつと消える。**R2 の鍵はどこにも置いていない**。GitHub がその実行のためだけに出す身分証で、受け取り口が本物かを確かめる
 
 暗号化していないデータは、GitHub の使い捨てのマシンの中だけにあり、終わると消える。リポは公開なので、ログには件数も出さない。
 
@@ -57,18 +57,21 @@ Supabase は、使われない無料プロジェクトを停止する。公式�
 
 失敗すると、リポに Issue「DB のバックアップが失敗しています」が立ち、オーナーに割り当てられる（GitHub からメール）。続いている間は、同じ Issue に書き足される。
 
-| ログの言葉                                                   | 意味と直し方                                                                                                                          |
-| ------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------- |
-| `… が無い（environment「db-backup」の secrets を確かめる）`  | 鍵が消えている。[db-backup-setup.md](db-backup-setup.md) の 3 をもう一度流す                                                          |
-| `password authentication failed`・`Tenant or user not found` | ロールのパスワードかつなぎ先が違う。同じく 3 をもう一度流す                                                                           |
-| `connection … timed out`・`project is paused`                | Supabase が止まっているか障害。Dashboard を開く                                                                                       |
-| `permission denied for …`                                    | 読む権限の無い表が増えた。同じく 3 をもう一度流す                                                                                     |
-| `イメージ）を取れない`                                       | 道具の置き場所（ghcr.io）の一時的な不調。少し待って流し直す                                                                           |
-| `server version mismatch`                                    | Supabase の PostgreSQL が 18 以降に上がった。`scripts/db-backup/lib.sh` の `PG_IMAGE` を新しい版にする                                |
-| `書き出しに入らないスキーマがある`                           | `public` 以外の自前のスキーマが増えた。`scripts/db-backup/dump.sh` に足す                                                             |
-| `AccessDenied`・`NoSuchBucket`                               | R2 の鍵かバケット。Cloudflare の画面で確かめ、3 をもう一度流す                                                                        |
-| `DB の件数と書き出しが合わない`                              | 書き出しが一部の行か表を取りこぼしている。そのファイルは保存されていない。もう一度流しても出るなら `scripts/db-backup/dump.sh` を直す |
-| `件数が合わない`（復元も確かめたときだけ）                   | 書き出しと復元が食い違った。**一番重い**。`scripts/db-backup/drill.sh` を手元で流して再現する                                         |
+| ログの言葉                                                   | 意味と直し方                                                                                                                                                                                       |
+| ------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `… が無い（environment「db-backup」の secrets を確かめる）`  | 鍵が消えている。[db-backup-setup.md](db-backup-setup.md) のコマンドをもう一度流す                                                                                                                  |
+| `password authentication failed`・`Tenant or user not found` | ロールのパスワードかつなぎ先が違う。同じコマンドをもう一度流す                                                                                                                                     |
+| `connection … timed out`・`project is paused`                | Supabase が止まっているか障害。Dashboard を開く                                                                                                                                                    |
+| `permission denied for …`                                    | 読む権限の無い表が増えた。同じコマンドをもう一度流す                                                                                                                                               |
+| `イメージ）を取れない`                                       | 道具の置き場所（ghcr.io）の一時的な不調。少し待って流し直す                                                                                                                                        |
+| `server version mismatch`                                    | Supabase の PostgreSQL が 18 以降に上がった。`scripts/db-backup/lib.sh` の `PG_IMAGE` を新しい版にする                                                                                             |
+| `書き出しに入らないスキーマがある`                           | `public` 以外の自前のスキーマが増えた。`scripts/db-backup/dump.sh` に足す                                                                                                                          |
+| `受け取り口に断られた（401）`・`（403）`                     | 身分証が合わない。リポ・ブランチ・environment・`db-backup.yml` の名前を変えたなら、受け取り口の条件（§6）も直して deploy する。何も変えていなければ、Cloudflare の側の機械よけが止めていないか見る |
+| `受け取り口に断られた（413）`                                | 1 つのファイルが上限（90 MB）を超えた。受け取り口は一度に 100 MB までしか受け取れないので、分けて送る形に作り直す                                                                                  |
+| `受け取り口に送れない（…）`                                  | 3 回送り直してもだめだった。受け取り口が消えているか、Cloudflare か GitHub の障害。§6 の確かめ方を見る                                                                                             |
+| `置いたファイルが、送ったものと合わない`                     | 途中で壊れた。もう一度流しても出るなら `workers/db-backup` を調べる                                                                                                                                |
+| `DB の件数と書き出しが合わない`                              | 書き出しが一部の行か表を取りこぼしている。そのファイルは保存されていない。もう一度流しても出るなら `scripts/db-backup/dump.sh` を直す                                                              |
+| `件数が合わない`（復元も確かめたときだけ）                   | 書き出しと復元が食い違った。**一番重い**。`scripts/db-backup/drill.sh` を手元で流して再現する                                                                                                      |
 
 直したら `gh workflow run db-backup.yml --repo Kaiwa-Jun/goshuin-app` で 1 回流し、成功したら Issue を閉じる。
 
@@ -101,7 +104,7 @@ Supabase は、使われない無料プロジェクトを停止する。公式�
    - cron: `~/Desktop/cron.sql` の URL を新しいプロジェクトの ID に直して流す
    - Edge Functions: `supabase functions deploy --project-ref <新しい ID>` と、secrets の入れ直し
    - Auth: Apple と Google の設定（Client ID）を、前と同じ値にする
-   - 毎日のバックアップ: [db-backup-setup.md](db-backup-setup.md) の 3 を、新しいプロジェクトの ID で流し直す（`setup.sh` の `PROJECT`）
+   - 毎日のバックアップ: [db-backup-setup.md](db-backup-setup.md) のコマンドを、新しいプロジェクトの ID で流し直す（`setup.sh` の `PROJECT`）
 7. **アプリを向け直す**: EAS の環境変数（production）の `EXPO_PUBLIC_SUPABASE_URL` と `EXPO_PUBLIC_SUPABASE_ANON_KEY` を変えてビルドし、審査に出す
 8. ダウンロードしたファイルと `cron.sql` を消す
 
@@ -114,4 +117,28 @@ brew install age   # 初回だけ
 scripts/db-backup/drill.sh
 ```
 
-作り物のデータだけで、使い捨ての DB を立てて「書き出し → 暗号化 → 保存 → 復号 → 復元」を通し、全部の行・ポリシー・関数・トリガー・権限が元と同じかを突き合わせる。本番にはつながらない。`scripts/db-backup/` か migration を変えた PR では、GitHub の上で同じものが動く（`db-backup-drill`）。
+作り物のデータだけで、使い捨ての DB と受け取り口（本番と同じコード）をこの場に立てて「書き出し → 暗号化 → 保存 → 復号 → 復元」を通し、全部の行・ポリシー・関数・トリガー・権限が元と同じかを突き合わせる。本番にはつながらない。`scripts/db-backup/`・`workers/db-backup/`・migration を変えた PR では、GitHub の上で同じものが動く（`db-backup-drill`）。
+
+## 6. 受け取り口（Cloudflare Worker）
+
+`https://db-backup.goshuinsanpo.com`。コードは `workers/db-backup/`。**できるのは「新しい名前で 1 つ置く」だけ**で、読む・一覧・消す・上書きは無い。さわれるバケットは `goshuin-db-backup` だけ（写真のバケットにはつながっていない）。
+
+置けるのは、次が全部合うときだけ。
+
+- GitHub が出した身分証（OIDC のトークン）で、署名が本物・期限内・宛先が `goshuin-db-backup`
+- リポが `Kaiwa-Jun/goshuin-app`（名前と、作り直しても同じにならない番号の両方）・ブランチが `develop`・environment が `db-backup`・workflow が `db-backup.yml`
+- 名前が `goshuin-db-<日時>.tar.gz.age` の形で、まだ無い・90 MB まで・中身が送った側のハッシュと合う
+
+記録（ログ）は残さない。断るときも、合わなかった所の細かい中身は返さない。
+
+**動いているか**: `curl -s -o /dev/null -w '%{http_code}\n' https://db-backup.goshuinsanpo.com/` が `405`（読むのは断る）ならよい。
+
+**出す・直す**: develop に入っても自動では出ない。コードを変えたら、オーナーの了承のうえで手で出す（Node 22.19 以上・この Mac の wrangler のログインを使う）。
+
+```bash
+cd workers/db-backup
+npm ci && npm test
+npx wrangler deploy
+```
+
+初めて出すときは、`db-backup.goshuinsanpo.com` の DNS と証明書も一緒に作られる（数分かかることがある）。前の版に戻すのは `npx wrangler rollback`。

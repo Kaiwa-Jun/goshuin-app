@@ -14,7 +14,7 @@ RESERVED='anon|authenticated|authenticator|cli_login_.*|dashboard_user|pgbouncer
 
 # 自前のスキーマが増えたのに書き出しに入らない、を黙って起こさない
 unknown=$(query <<<"select string_agg(distinct schemaname, ',') from pg_tables where schemaname !~ '^(public|${MANAGED//\*/.*})\$';")
-[ -z "$unknown" ] || die "書き出しに入らないスキーマがある: $unknown（dump.sh に足す）"
+[ -z "$unknown" ] || die "書き出しに入らないスキーマがある: ${unknown}（dump.sh に足す）"
 
 # DB で直接数えた、表ごとの件数
 live_counts() {
