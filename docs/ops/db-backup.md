@@ -141,4 +141,4 @@ npm ci && npm test
 npx wrangler deploy
 ```
 
-初めて出すときは、`db-backup.goshuinsanpo.com` の DNS と証明書も一緒に作られる（数分かかることがある）。前の版に戻すのは `npx wrangler rollback`。
+2027-01-01 に初めて出した（DNS と証明書も一緒に作られた）。前の版に戻すのは `npx wrangler rollback`。
