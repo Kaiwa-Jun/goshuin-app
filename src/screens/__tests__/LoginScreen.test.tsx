@@ -1,6 +1,6 @@
 import React from 'react';
 import { act, render, fireEvent, waitFor } from '@testing-library/react-native';
-import { Alert, Platform } from 'react-native';
+import { Alert, BackHandler, Platform } from 'react-native';
 import { LoginScreen } from '@screens/LoginScreen';
 
 jest.mock('react-native-safe-area-context', () => {
@@ -339,5 +339,31 @@ describe('LoginScreen', () => {
         expect(Alert.alert).toHaveBeenCalledWith('ログインエラー', 'Apple ログインエラー');
       });
     });
+  });
+
+  // ログインの途中で閉じると、登録は済むのに案内が出ない（Issue #396 D-6）
+  it('ログイン中は、下へのスワイプでも戻る操作でも閉じない', () => {
+    const remove = jest.fn();
+    const addEventListener = jest
+      .spyOn(BackHandler, 'addEventListener')
+      .mockReturnValue({ remove } as never);
+    const screen = <LoginScreen navigation={mockNavigation as never} route={mockRoute} />;
+
+    const { rerender } = render(screen);
+    expect(mockNavigation.setOptions).toHaveBeenLastCalledWith({ gestureEnabled: true });
+    expect(addEventListener).not.toHaveBeenCalled();
+
+    mockIsSigningIn = true;
+    rerender(<LoginScreen navigation={mockNavigation as never} route={mockRoute} />);
+    expect(mockNavigation.setOptions).toHaveBeenLastCalledWith({ gestureEnabled: false });
+    expect(addEventListener).toHaveBeenCalledTimes(1);
+    expect(addEventListener.mock.calls[0][1]()).toBe(true);
+
+    mockIsSigningIn = false;
+    rerender(<LoginScreen navigation={mockNavigation as never} route={mockRoute} />);
+    expect(mockNavigation.setOptions).toHaveBeenLastCalledWith({ gestureEnabled: true });
+    expect(remove).toHaveBeenCalledTimes(1);
+
+    addEventListener.mockRestore();
   });
 });

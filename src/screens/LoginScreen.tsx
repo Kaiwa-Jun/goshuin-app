@@ -1,5 +1,13 @@
-import React, { useState } from 'react';
-import { Alert, Platform, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import React, { useEffect, useState } from 'react';
+import {
+  Alert,
+  BackHandler,
+  Platform,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
+} from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { MaterialIcons } from '@expo/vector-icons';
 import * as AppleAuthentication from 'expo-apple-authentication';
@@ -22,6 +30,15 @@ export function LoginScreen({ navigation }: Props) {
 
   // 新しく登録した人には、元の画面に戻る前に最初の記録への案内を出す（Issue #396）
   const [showGuide, setShowGuide] = useState(false);
+
+  // ログイン中に閉じると、登録は済むのに案内が出ない。下へのスワイプ（iOS）も
+  // 戻る操作（Android）も、結果が返るまで止める（D-6）
+  useEffect(() => {
+    navigation.setOptions({ gestureEnabled: !isSigningIn });
+    if (!isSigningIn) return;
+    const subscription = BackHandler.addEventListener('hardwareBackPress', () => true);
+    return () => subscription.remove();
+  }, [navigation, isSigningIn]);
 
   const handleResult = (result: AuthResult) => {
     if (result.success) {
