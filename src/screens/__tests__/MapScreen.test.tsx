@@ -193,6 +193,18 @@ jest.mock('@hooks/useUserStamps', () => ({
 }));
 
 let mockWishlistSpotIds = new Set<string>();
+/** 前から登録していて入り直した人 */
+const RETURNING_USER = {
+  id: 'user-1',
+  created_at: '2027-01-12T00:00:00.000000Z',
+  last_sign_in_at: '2027-02-01T00:00:00.000000Z',
+};
+/** このログインで登録した人（2 つの時刻はほぼ同じ） */
+const NEW_USER = {
+  id: 'user-2',
+  created_at: '2027-01-12T00:00:00.000000Z',
+  last_sign_in_at: '2027-01-12T00:00:00.040000Z',
+};
 const mockToggleWishlist = jest.fn();
 let mockWishlistLoading = false;
 
@@ -1492,24 +1504,24 @@ describe('地図のカード（#327）', () => {
     });
   });
 
-  describe('AC-38: 「行きたい」からログインしたら、地図に留まってその寺社を行きたいに入れる', () => {
-    const wishThenLogin = () => {
-      const r = renderMap();
-      act(() => {
-        r.UNSAFE_getByType(SpotMapLayers).props.onPressSpot('spot-1');
-      });
-      act(() => {
-        r.UNSAFE_getByType(SpotBottomSheet).props.onWishlistToggle('spot-1');
-      });
-      expect(r.getByTestId('modal-later-button')).toBeTruthy();
-      return r;
-    };
+  const wishThenLogin = () => {
+    const r = renderMap();
+    act(() => {
+      r.UNSAFE_getByType(SpotMapLayers).props.onPressSpot('spot-1');
+    });
+    act(() => {
+      r.UNSAFE_getByType(SpotBottomSheet).props.onWishlistToggle('spot-1');
+    });
+    expect(r.getByTestId('modal-later-button')).toBeTruthy();
+    return r;
+  };
 
+  describe('AC-38: 「行きたい」からログインしたら、地図に留まってその寺社を行きたいに入れる', () => {
     it('行きたいを読み終えてから 1 回だけ入れる', () => {
       const r = wishThenLogin();
 
       act(() => {
-        r.UNSAFE_getByType(LoginPromptModal).props.onLoginSuccess();
+        r.UNSAFE_getByType(LoginPromptModal).props.onLoginSuccess(RETURNING_USER);
       });
       expect(mockParentNavigate).toHaveBeenCalledTimes(0);
       expect(r.queryByTestId('modal-later-button')).toBeNull();
@@ -1532,7 +1544,7 @@ describe('地図のカード（#327）', () => {
     it('(a) もう行きたいに入っていれば入れない', () => {
       const r = wishThenLogin();
       act(() => {
-        r.UNSAFE_getByType(LoginPromptModal).props.onLoginSuccess();
+        r.UNSAFE_getByType(LoginPromptModal).props.onLoginSuccess(RETURNING_USER);
       });
       mockWishlistSpotIds = new Set(['spot-1']);
       logIn();
@@ -1548,6 +1560,96 @@ describe('地図のカード（#327）', () => {
       rerenderMap(r);
 
       expect(mockToggleWishlist).toHaveBeenCalledTimes(0);
+    });
+  });
+
+  describe('「行きたい」から新しく登録した人を、最初の記録へ案内する（#396）', () => {
+    /** 登録が済み、行きたいを読み終えて、入れ始めた所まで進める */
+    const signUpFromWish = () => {
+      let finishSaving: () => void = () => {};
+      mockToggleWishlist.mockImplementationOnce(
+        () => new Promise<void>(resolve => (finishSaving = resolve))
+      );
+      const r = wishThenLogin();
+      act(() => {
+        r.UNSAFE_getByType(LoginPromptModal).props.onLoginSuccess(NEW_USER);
+      });
+      logIn();
+      rerenderMap(r);
+      return { r, finishSaving: () => act(async () => finishSaving()) };
+    };
+
+    it('AC-5: 行きたいに入れ終わるまでは案内を出さない', () => {
+      const { r } = signUpFromWish();
+      expect(mockToggleWishlist).toHaveBeenCalledTimes(1);
+      expect(mockToggleWishlist).toHaveBeenCalledWith('spot-1');
+      expect(r.getByText('「行きたい」に入れています…')).toBeTruthy();
+      expect(r.queryByTestId('first-record-guide')).toBeNull();
+    });
+
+    it('AC-5: 入れ終わったら案内を出し、［御朱印を記録する］で記録の画面へ', async () => {
+      const { r, finishSaving } = signUpFromWish();
+      await finishSaving();
+      expect(mockParentNavigate).toHaveBeenCalledTimes(0);
+
+      fireEvent.press(r.getByTestId('first-record-guide-record'));
+      expect(mockParentNavigate).toHaveBeenCalledTimes(1);
+      expect(mockParentNavigate).toHaveBeenCalledWith('Record', {
+        spotId: undefined,
+        origin: 'map',
+      });
+      expect(r.queryByTestId('first-record-guide')).toBeNull();
+      expect(mockToggleWishlist).toHaveBeenCalledTimes(1);
+    });
+
+    it('AC-5: 「あとにする」で閉じ、もう出ない', async () => {
+      const { r, finishSaving } = signUpFromWish();
+      await finishSaving();
+      fireEvent.press(r.getByTestId('first-record-guide-later'));
+      rerenderMap(r);
+      expect(r.queryByTestId('first-record-guide')).toBeNull();
+      expect(mockParentNavigate).toHaveBeenCalledTimes(0);
+      expect(r.UNSAFE_getByType(SpotBottomSheet).props.spotId).toBe('spot-1');
+    });
+
+    it('AC-6: 入れている間に「あとにする」で閉じたら、行きたいには入り、案内は出ない', async () => {
+      const { r, finishSaving } = signUpFromWish();
+      fireEvent.press(r.getByTestId('modal-later-button'));
+      await finishSaving();
+      expect(mockToggleWishlist).toHaveBeenCalledTimes(1);
+      expect(r.queryByTestId('first-record-guide')).toBeNull();
+      expect(r.queryByTestId('modal-later-button')).toBeNull();
+    });
+
+    it('AC-7: 前から登録していて入り直した人には出さない', async () => {
+      const r = wishThenLogin();
+      act(() => {
+        r.UNSAFE_getByType(LoginPromptModal).props.onLoginSuccess(RETURNING_USER);
+      });
+      logIn();
+      await act(async () => rerenderMap(r));
+      expect(mockToggleWishlist).toHaveBeenCalledTimes(1);
+      expect(r.queryByTestId('first-record-guide')).toBeNull();
+    });
+  });
+
+  describe('AC-4: 記録しようとしてログインしたら、そのまま記録の画面へ進む（#396）', () => {
+    it.each([
+      ['新しく登録した人', NEW_USER],
+      ['前からの人', RETURNING_USER],
+    ])('%s', (_label, user) => {
+      const r = renderMap();
+      fireEvent.press(r.getByTestId('first-stamp-shoot'));
+      act(() => {
+        r.UNSAFE_getByType(LoginPromptModal).props.onLoginSuccess(user);
+      });
+      expect(mockParentNavigate).toHaveBeenCalledTimes(1);
+      expect(mockParentNavigate).toHaveBeenCalledWith('Record', {
+        spotId: undefined,
+        origin: 'map',
+      });
+      expect(r.queryByTestId('modal-later-button')).toBeNull();
+      expect(r.queryByTestId('first-record-guide')).toBeNull();
     });
   });
 
