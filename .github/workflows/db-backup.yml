@@ -39,7 +39,7 @@ jobs:
           persist-credentials: false
 
       - name: age（暗号化の道具）
-        run: sudo apt-get update -qq && sudo apt-get install -y -qq age >/dev/null
+        run: scripts/db-backup/install-age.sh
 
       - name: Supabase CLI（復元の確かめで使う）
         if: inputs.verify_restore

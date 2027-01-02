@@ -13,7 +13,7 @@ trap 'rm -rf "$work"' EXIT
 used=$(query <<<"select (select count(*) from pg_tables where schemaname = 'public') + (select count(*) from auth.users) + (select count(*) from storage.buckets);")
 [ "$used" = 0 ] || die '復元先が空ではない。新しいプロジェクトを作って、そこへ戻す'
 
-age -d -i "$key" "$file" | tar -xz -C "$work"
+age -d -i "$key" "$file" | tar -xz -C "$work" || die '復号できない（鍵が違うか、age が 1.3 より古い。age --version で確かめる）'
 echo '✓ 復号'
 
 # 1 つのトランザクションで入れる。途中で失敗したら、何も残らない。

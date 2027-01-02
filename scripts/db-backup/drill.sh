@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # 復元の練習。作り物のデータだけで、書き出し → 暗号化 → 保存 → 復号 → 復元 → 突き合わせを通す。
-#   使い方: scripts/db-backup/drill.sh   （要: docker・supabase・age・jq・Node 22.19 以上）
+#   使い方: scripts/db-backup/drill.sh   （要: docker・supabase・age 1.3 以上・jq・Node 22.19 以上）
 #
 # 本番には一切つながらない。使い捨ての DB を立て、最後に消す。
 # PR でこのフォルダを変えたときは db-backup-drill.yml が同じものを流す
@@ -63,8 +63,15 @@ for _ in $(seq 150); do [ -s "$work/server" ] && break; sleep 0.2; done
 [ -s "$work/server" ] || { cat "$work/server.log"; die '受け取り口を立てられない'; }
 # shellcheck disable=SC1091
 source "$work/server"
-age-keygen -o "$work/key" 2>/dev/null
-AGE_RECIPIENT=$(age-keygen -y "$work/key") VERIFY_RESTORE=true reader "$here/backup.sh" | tee "$work/log"
+# オーナーの鍵と同じ、新しい形（age1pq1…）で練習する。古い age では作ることも開くこともできない
+age-keygen -pq -o "$work/key" 2>/dev/null || die 'age が古い（1.3 以上が要る）'
+recipient=$(age-keygen -y "$work/key")
+[[ "$recipient" == age1pq1* ]] || die '練習の鍵が新しい形ではない'
+AGE_RECIPIENT=age1pq1broken reader "$here/backup.sh" >"$work/bad" 2>&1 && die '使えない公開鍵で動いてしまう'
+grep -q '公開鍵で暗号化できない' "$work/bad" || die '使えない公開鍵での止まり方が違う'
+grep -q '書き出し' "$work/bad" && die '使えない公開鍵なのに、データを書き出している'
+echo '✓ 公開鍵が使えないときは、書き出す前に止まる'
+AGE_RECIPIENT="$recipient" VERIFY_RESTORE=true reader "$here/backup.sh" | tee "$work/log"
 name=$(curl -sS "$STORED")
 grep -qx "✓ 保存: $name" "$work/log" || die 'ログの名前と、置かれたファイルが合わない'
 file="$work/$name"
@@ -79,7 +86,7 @@ grep -q '断られた（403）' "$work/refused" || die '断られ方が違う'
 [ "$(curl -sS "$STORED")" = "$name" ] || die '断ったのにファイルが増えている'
 
 echo '== 違う鍵では戻せない'
-age-keygen -o "$work/wrong" 2>/dev/null
+age-keygen -pq -o "$work/wrong" 2>/dev/null
 as dst "$here/restore.sh" "$file" "$work/wrong" >/dev/null 2>&1 && die '違う鍵で復号できてしまう'
 
 echo '== 復元する'
