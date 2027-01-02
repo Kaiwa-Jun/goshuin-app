@@ -1,7 +1,7 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import {
-  ActivityIndicator,
   Alert,
+  BackHandler,
   Platform,
   StyleSheet,
   Text,
@@ -12,23 +12,38 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { MaterialIcons } from '@expo/vector-icons';
 import * as AppleAuthentication from 'expo-apple-authentication';
 
+import { FirstRecordGuide } from '@components/common/FirstRecordGuide';
+import { SigningInRow } from '@components/common/SigningInRow';
 import { useAuth } from '@hooks/useAuth';
+import type { AuthResult } from '@services/auth';
 import type { RootStackScreenProps } from '@/navigation/types';
 import { colors } from '@theme/colors';
 import { typography } from '@theme/typography';
 import { spacing, borderRadius } from '@theme/spacing';
 import { shadows } from '@theme/shadows';
+import { isNewAccount } from '@utils/newAccount';
 
 type Props = RootStackScreenProps<'Login'>;
 
 export function LoginScreen({ navigation }: Props) {
   const { signInWithGoogle, signInWithApple, isSigningIn } = useAuth();
 
-  const handleGoogleLogin = async () => {
-    const result = await signInWithGoogle();
+  // 新しく登録した人には、元の画面に戻る前に最初の記録への案内を出す（Issue #396）
+  const [showGuide, setShowGuide] = useState(false);
 
+  // ログイン中に閉じると、登録は済むのに案内が出ない。下へのスワイプ（iOS）も
+  // 戻る操作（Android）も、結果が返るまで止める（D-6）
+  useEffect(() => {
+    navigation.setOptions({ gestureEnabled: !isSigningIn });
+    if (!isSigningIn) return;
+    const subscription = BackHandler.addEventListener('hardwareBackPress', () => true);
+    return () => subscription.remove();
+  }, [navigation, isSigningIn]);
+
+  const handleResult = (result: AuthResult) => {
     if (result.success) {
-      navigation.goBack();
+      if (isNewAccount(result.user)) setShowGuide(true);
+      else navigation.goBack();
       return;
     }
 
@@ -37,22 +52,32 @@ export function LoginScreen({ navigation }: Props) {
     }
   };
 
+  const handleGoogleLogin = async () => {
+    handleResult(await signInWithGoogle());
+  };
+
   const handleAppleLogin = async () => {
-    const result = await signInWithApple();
-
-    if (result.success) {
-      navigation.goBack();
-      return;
-    }
-
-    if (result.error.code !== 'CANCELLED') {
-      Alert.alert('ログインエラー', result.error.message);
-    }
+    handleResult(await signInWithApple());
   };
 
   const handleLater = () => {
     navigation.goBack();
   };
+
+  if (showGuide) {
+    return (
+      <SafeAreaView style={styles.container} testID="login-screen">
+        <View style={styles.content}>
+          <View style={styles.guideCard}>
+            <FirstRecordGuide
+              onRecord={() => navigation.replace('Record')}
+              onLater={() => navigation.goBack()}
+            />
+          </View>
+        </View>
+      </SafeAreaView>
+    );
+  }
 
   return (
     <SafeAreaView style={styles.container} testID="login-screen">
@@ -90,17 +115,19 @@ export function LoginScreen({ navigation }: Props) {
             testID="google-login-button"
             disabled={isSigningIn}
           >
-            {isSigningIn ? (
-              <ActivityIndicator size="small" color={colors.gray[500]} />
-            ) : (
-              <Text style={styles.googleIcon}>G</Text>
-            )}
+            <Text style={styles.googleIcon}>G</Text>
             <Text style={styles.googleButtonText}>Google でログイン</Text>
           </TouchableOpacity>
 
-          <TouchableOpacity onPress={handleLater} testID="later-button" disabled={isSigningIn}>
-            <Text style={styles.laterText}>あとにする</Text>
-          </TouchableOpacity>
+          {isSigningIn ? (
+            <View style={styles.signingIn}>
+              <SigningInRow />
+            </View>
+          ) : (
+            <TouchableOpacity onPress={handleLater} testID="later-button">
+              <Text style={styles.laterText}>あとにする</Text>
+            </TouchableOpacity>
+          )}
         </View>
       </View>
 
@@ -199,6 +226,16 @@ const styles = StyleSheet.create({
     ...typography.body,
     color: colors.gray[500],
     marginTop: spacing.sm,
+  },
+  signingIn: {
+    marginTop: spacing.sm,
+  },
+  guideCard: {
+    width: '100%',
+    backgroundColor: colors.white,
+    borderRadius: borderRadius.xl,
+    padding: spacing['2xl'],
+    ...shadows.lg,
   },
   footer: {
     paddingHorizontal: spacing['3xl'],

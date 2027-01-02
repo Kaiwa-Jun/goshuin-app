@@ -17,12 +17,13 @@ import type {
   PressEventWithFeatures,
 } from '@maplibre/maplibre-react-native';
 import { MaterialIcons } from '@expo/vector-icons';
+import type { User } from '@supabase/supabase-js';
 
 import { PermissionStatus } from 'expo-location';
 import { fetchSpotsByPrefecture } from '@services/spots';
 import { FABButton } from '@components/animated/FABButton';
 import { SearchBar } from '@components/common/SearchBar';
-import { LoginPromptModal } from '@components/common/LoginPromptModal';
+import { LoginPromptModal, type AfterLogin } from '@components/common/LoginPromptModal';
 import { MAP_STYLE } from '@components/map/mapStyle';
 import { SpotMapLayers } from '@components/map/SpotMapLayers';
 import { CurrentLocationLayer } from '@components/map/CurrentLocationLayer';
@@ -40,6 +41,7 @@ import type { FocusRegion, MapStackScreenProps } from '@/navigation/types';
 import type { Spot } from '@/types/supabase';
 import { buildSpotSources, spotFilterIds } from '@utils/spotGeoJson';
 import { nearbySpots, nearestPrefecture } from '@utils/firstStamp';
+import { isNewAccount } from '@utils/newAccount';
 import { colors } from '@theme/colors';
 import { typography } from '@theme/typography';
 import { spacing, borderRadius } from '@theme/spacing';
@@ -395,6 +397,8 @@ export function MapScreen({ navigation, route }: Props) {
   const pendingAfterLoginRef = useRef<PendingAfterLogin | null>(null);
   // ログインのあと行きたいに入れる寺社。そのユーザーの行きたいを読み終えてから入れる
   const [pendingWishSpotId, setPendingWishSpotId] = useState<string | null>(null);
+  // 「行きたい」から新しく登録した人だけ、ログインの窓を開いたまま案内まで進める（Issue #396）
+  const [afterLogin, setAfterLogin] = useState<AfterLogin | null>(null);
 
   const askLogin = (pending: PendingAfterLogin) => {
     pendingAfterLoginRef.current = pending;
@@ -415,27 +419,39 @@ export function MapScreen({ navigation, route }: Props) {
     startRecord();
   };
 
-  const handleLoginSuccess = () => {
-    setShowLoginModal(false);
+  const handleLoginSuccess = (user: User) => {
     const pending = pendingAfterLoginRef.current;
     pendingAfterLoginRef.current = null;
     if (pending?.kind === 'wish') {
       setPendingWishSpotId(pending.spotId);
+      if (isNewAccount(user)) setAfterLogin('saving-wish');
+      else setShowLoginModal(false);
       return;
     }
+    setShowLoginModal(false);
     navigateToRecord(pending?.spotId);
   };
 
   const handleLoginClose = () => {
     setShowLoginModal(false);
+    setAfterLogin(null);
     pendingAfterLoginRef.current = null;
+  };
+
+  const handleGuideRecord = () => {
+    handleLoginClose();
+    navigateToRecord();
   };
 
   // 早く入れると、あとから届いた取得の結果で入れた印が消える。読み終えてから 1 回だけ（D-7・D-9）
   useEffect(() => {
     if (!pendingWishSpotId || !isAuthenticated || isWishlistLoading) return;
     setPendingWishSpotId(null);
-    if (!wishlistSpotIds.has(pendingWishSpotId)) toggleWishlist(pendingWishSpotId);
+    (async () => {
+      if (!wishlistSpotIds.has(pendingWishSpotId)) await toggleWishlist(pendingWishSpotId);
+      // 入れ終わってから案内を出す。待つ間に閉じた人には出さない（#396 D-4）
+      setAfterLogin(step => (step === 'saving-wish' ? 'guide' : step));
+    })();
   }, [pendingWishSpotId, isAuthenticated, isWishlistLoading, wishlistSpotIds, toggleWishlist]);
 
   // ピンを押したときも、地域の一覧の行を押したときもここ。一覧は閉じ、地域のピンは残す
@@ -751,6 +767,8 @@ export function MapScreen({ navigation, route }: Props) {
         visible={showLoginModal}
         onClose={handleLoginClose}
         onLoginSuccess={handleLoginSuccess}
+        afterLogin={afterLogin}
+        onRecord={handleGuideRecord}
       />
     </View>
   );

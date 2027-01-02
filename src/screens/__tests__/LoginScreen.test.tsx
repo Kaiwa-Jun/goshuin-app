@@ -1,6 +1,6 @@
 import React from 'react';
-import { render, fireEvent, waitFor } from '@testing-library/react-native';
-import { Alert, Platform } from 'react-native';
+import { act, render, fireEvent, waitFor } from '@testing-library/react-native';
+import { Alert, BackHandler, Platform } from 'react-native';
 import { LoginScreen } from '@screens/LoginScreen';
 
 jest.mock('react-native-safe-area-context', () => {
@@ -17,6 +17,21 @@ jest.mock('react-native-safe-area-context', () => {
 
 const mockSignInWithGoogle = jest.fn();
 const mockSignInWithApple = jest.fn();
+let mockIsSigningIn = false;
+
+const CREATED_AT = '2027-01-12T00:00:00.000000Z';
+/** 前から登録していて入り直した人 */
+const RETURNING_USER = {
+  id: 'user-1',
+  created_at: CREATED_AT,
+  last_sign_in_at: '2027-02-01T00:00:00.000000Z',
+};
+/** このログインで登録した人（2 つの時刻はほぼ同じ） */
+const NEW_USER = {
+  id: 'user-2',
+  created_at: CREATED_AT,
+  last_sign_in_at: '2027-01-12T00:00:00.040000Z',
+};
 
 jest.mock('@hooks/useAuth', () => ({
   useAuth: () => ({
@@ -24,7 +39,7 @@ jest.mock('@hooks/useAuth', () => ({
     session: null,
     isLoading: false,
     isAuthenticated: false,
-    isSigningIn: false,
+    isSigningIn: mockIsSigningIn,
     signInWithGoogle: mockSignInWithGoogle,
     signInWithApple: mockSignInWithApple,
     signOut: jest.fn(),
@@ -59,6 +74,7 @@ const mockRoute = { key: 'test', name: 'Login' as const, params: undefined };
 describe('LoginScreen', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    mockIsSigningIn = false;
   });
 
   it('renders without crashing', () => {
@@ -114,7 +130,7 @@ describe('LoginScreen', () => {
   });
 
   it('calls signInWithGoogle and navigates back on success', async () => {
-    mockSignInWithGoogle.mockResolvedValue({ success: true });
+    mockSignInWithGoogle.mockResolvedValue({ success: true, user: RETURNING_USER });
 
     const { getByTestId } = render(
       <LoginScreen navigation={mockNavigation as never} route={mockRoute} />
@@ -180,6 +196,83 @@ describe('LoginScreen', () => {
     expect(mockNavigation.goBack).not.toHaveBeenCalled();
   });
 
+  describe('新しく登録した人を、最初の記録へ案内する（#396）', () => {
+    const originalOS = Platform.OS;
+
+    beforeEach(() => {
+      Object.defineProperty(Platform, 'OS', { get: () => 'ios', configurable: true });
+    });
+    afterEach(() => {
+      Object.defineProperty(Platform, 'OS', { get: () => originalOS, configurable: true });
+    });
+
+    const signIn = async (button: 'google' | 'apple', user: typeof NEW_USER) => {
+      const mock = button === 'google' ? mockSignInWithGoogle : mockSignInWithApple;
+      mock.mockResolvedValue({ success: true, user, session: {} });
+      const r = render(<LoginScreen navigation={mockNavigation as never} route={mockRoute} />);
+      await act(async () => {
+        fireEvent.press(r.getByTestId(`${button}-login-button`));
+      });
+      return r;
+    };
+
+    it.each(['google', 'apple'] as const)(
+      'AC-8: %s で登録したら、戻らずに案内を出す',
+      async button => {
+        const r = await signIn(button, NEW_USER);
+        expect(r.getByTestId('first-record-guide')).toBeTruthy();
+        expect(r.queryByTestId('google-login-button')).toBeNull();
+        expect(mockNavigation.goBack).not.toHaveBeenCalled();
+      }
+    );
+
+    it('AC-8: ［御朱印を記録する］で、ログインの画面を記録の画面に置き換える', async () => {
+      const r = await signIn('google', NEW_USER);
+      fireEvent.press(r.getByText('御朱印を記録する'));
+      expect(mockNavigation.replace).toHaveBeenCalledTimes(1);
+      expect(mockNavigation.replace).toHaveBeenCalledWith('Record');
+    });
+
+    it('AC-8: 「あとにする」で元の画面に戻る', async () => {
+      const r = await signIn('google', NEW_USER);
+      fireEvent.press(r.getByText('あとにする'));
+      expect(mockNavigation.goBack).toHaveBeenCalledTimes(1);
+      expect(mockNavigation.replace).not.toHaveBeenCalled();
+    });
+
+    it.each(['google', 'apple'] as const)(
+      'AC-9: %s で入り直した人には出さず、元の画面に戻る',
+      async button => {
+        const r = await signIn(button, RETURNING_USER);
+        expect(r.queryByTestId('first-record-guide')).toBeNull();
+        expect(mockNavigation.goBack).toHaveBeenCalledTimes(1);
+      }
+    );
+
+    it.each(['CANCELLED', 'SUPABASE_ERROR'])(
+      'AC-10: %s では案内を出さず、ログインの画面に残る',
+      async code => {
+        mockSignInWithGoogle.mockResolvedValue({ success: false, error: { code, message: 'x' } });
+        const r = render(<LoginScreen navigation={mockNavigation as never} route={mockRoute} />);
+        await act(async () => {
+          fireEvent.press(r.getByTestId('google-login-button'));
+        });
+        expect(r.queryByTestId('first-record-guide')).toBeNull();
+        expect(r.getByTestId('later-button')).toBeTruthy();
+        expect(mockNavigation.goBack).not.toHaveBeenCalled();
+      }
+    );
+  });
+
+  it('AC-10: ログイン中は「ログインしています…」を「あとにする」の代わりに出す（#396）', () => {
+    mockIsSigningIn = true;
+    const { getByText, queryByText } = render(
+      <LoginScreen navigation={mockNavigation as never} route={mockRoute} />
+    );
+    expect(getByText('ログインしています…')).toBeTruthy();
+    expect(queryByText('あとにする')).toBeNull();
+  });
+
   describe('Apple ログインボタン', () => {
     const originalOS = Platform.OS;
 
@@ -212,7 +305,7 @@ describe('LoginScreen', () => {
 
       mockSignInWithApple.mockResolvedValue({
         success: true,
-        user: { id: 'user-1', email: 'test@example.com' },
+        user: RETURNING_USER,
         session: {},
       });
 
@@ -246,5 +339,31 @@ describe('LoginScreen', () => {
         expect(Alert.alert).toHaveBeenCalledWith('ログインエラー', 'Apple ログインエラー');
       });
     });
+  });
+
+  // ログインの途中で閉じると、登録は済むのに案内が出ない（Issue #396 D-6）
+  it('ログイン中は、下へのスワイプでも戻る操作でも閉じない', () => {
+    const remove = jest.fn();
+    const addEventListener = jest
+      .spyOn(BackHandler, 'addEventListener')
+      .mockReturnValue({ remove } as never);
+    const screen = <LoginScreen navigation={mockNavigation as never} route={mockRoute} />;
+
+    const { rerender } = render(screen);
+    expect(mockNavigation.setOptions).toHaveBeenLastCalledWith({ gestureEnabled: true });
+    expect(addEventListener).not.toHaveBeenCalled();
+
+    mockIsSigningIn = true;
+    rerender(<LoginScreen navigation={mockNavigation as never} route={mockRoute} />);
+    expect(mockNavigation.setOptions).toHaveBeenLastCalledWith({ gestureEnabled: false });
+    expect(addEventListener).toHaveBeenCalledTimes(1);
+    expect(addEventListener.mock.calls[0][1]()).toBe(true);
+
+    mockIsSigningIn = false;
+    rerender(<LoginScreen navigation={mockNavigation as never} route={mockRoute} />);
+    expect(mockNavigation.setOptions).toHaveBeenLastCalledWith({ gestureEnabled: true });
+    expect(remove).toHaveBeenCalledTimes(1);
+
+    addEventListener.mockRestore();
   });
 });

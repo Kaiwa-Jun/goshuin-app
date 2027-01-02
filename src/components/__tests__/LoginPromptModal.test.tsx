@@ -1,11 +1,13 @@
 import React from 'react';
-import { Alert, Platform } from 'react-native';
+import { Alert, Modal, Platform } from 'react-native';
 import { render, fireEvent, waitFor } from '@testing-library/react-native';
 
 import { LoginPromptModal } from '../common/LoginPromptModal';
 
 const mockSignInWithGoogle = jest.fn();
 const mockSignInWithApple = jest.fn();
+let mockIsSigningIn = false;
+const USER = { id: 'user-1' };
 
 jest.mock('@hooks/useAuth', () => ({
   useAuth: () => ({
@@ -13,7 +15,7 @@ jest.mock('@hooks/useAuth', () => ({
     session: null,
     isLoading: false,
     isAuthenticated: false,
-    isSigningIn: false,
+    isSigningIn: mockIsSigningIn,
     signInWithGoogle: mockSignInWithGoogle,
     signInWithApple: mockSignInWithApple,
     signOut: jest.fn(),
@@ -31,6 +33,7 @@ describe('LoginPromptModal', () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
+    mockIsSigningIn = false;
   });
 
   it('renders modal with login prompt text', () => {
@@ -57,14 +60,14 @@ describe('LoginPromptModal', () => {
   });
 
   it('calls signInWithGoogle on Google button press and onLoginSuccess on success', async () => {
-    mockSignInWithGoogle.mockResolvedValue({ success: true });
+    mockSignInWithGoogle.mockResolvedValue({ success: true, user: USER });
 
     const { getByTestId } = render(<LoginPromptModal {...defaultProps} />);
     fireEvent.press(getByTestId('modal-google-login-button'));
 
     await waitFor(() => {
       expect(mockSignInWithGoogle).toHaveBeenCalled();
-      expect(defaultProps.onLoginSuccess).toHaveBeenCalled();
+      expect(defaultProps.onLoginSuccess).toHaveBeenCalledWith(USER);
     });
   });
 
@@ -86,6 +89,69 @@ describe('LoginPromptModal', () => {
   it('does not render when visible is false', () => {
     const { queryByText } = render(<LoginPromptModal {...defaultProps} visible={false} />);
     expect(queryByText('ログインが必要です')).toBeNull();
+  });
+
+  it('失敗したら Alert を出し、窓は「あとにする」で閉じられるまま残る（#396 AC-3）', async () => {
+    mockSignInWithGoogle.mockResolvedValue({
+      success: false,
+      error: { code: 'SUPABASE_ERROR', message: 'auth failed' },
+    });
+    const { getByTestId } = render(<LoginPromptModal {...defaultProps} />);
+    fireEvent.press(getByTestId('modal-google-login-button'));
+
+    await waitFor(() => expect(Alert.alert).toHaveBeenCalledWith('ログインエラー', 'auth failed'));
+    expect(defaultProps.onLoginSuccess).not.toHaveBeenCalled();
+    fireEvent.press(getByTestId('modal-later-button'));
+    expect(defaultProps.onClose).toHaveBeenCalledTimes(1);
+  });
+
+  describe('ログイン中（#396 AC-2）', () => {
+    beforeEach(() => {
+      mockIsSigningIn = true;
+    });
+
+    it('「ログインしています…」を「あとにする」の代わりに出す', () => {
+      const { getByText, queryByText } = render(<LoginPromptModal {...defaultProps} />);
+      expect(getByText('ログインしています…')).toBeTruthy();
+      expect(queryByText('あとにする')).toBeNull();
+    });
+
+    it('ログインのボタンをもう一度押せない', () => {
+      const { getByTestId } = render(<LoginPromptModal {...defaultProps} />);
+      fireEvent.press(getByTestId('modal-google-login-button'));
+      expect(mockSignInWithGoogle).not.toHaveBeenCalled();
+    });
+
+    it('戻る操作で閉じない', () => {
+      const r = render(<LoginPromptModal {...defaultProps} />);
+      r.UNSAFE_getByType(Modal).props.onRequestClose();
+      expect(defaultProps.onClose).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('「行きたい」からのログインのあと（#396 AC-5・6）', () => {
+    it('入れている間はそう出し、「あとにする」で閉じられる', () => {
+      const { getByText, queryByTestId, getByTestId } = render(
+        <LoginPromptModal {...defaultProps} afterLogin="saving-wish" />
+      );
+      expect(getByText('「行きたい」に入れています…')).toBeTruthy();
+      expect(queryByTestId('modal-google-login-button')).toBeNull();
+      expect(queryByTestId('first-record-guide')).toBeNull();
+      fireEvent.press(getByTestId('modal-later-button'));
+      expect(defaultProps.onClose).toHaveBeenCalledTimes(1);
+    });
+
+    it('案内から記録へ進める・「あとにする」で閉じられる', () => {
+      const onRecord = jest.fn();
+      const { getByTestId, queryByText } = render(
+        <LoginPromptModal {...defaultProps} afterLogin="guide" onRecord={onRecord} />
+      );
+      expect(queryByText('ログインが必要です')).toBeNull();
+      fireEvent.press(getByTestId('first-record-guide-record'));
+      expect(onRecord).toHaveBeenCalledTimes(1);
+      fireEvent.press(getByTestId('first-record-guide-later'));
+      expect(defaultProps.onClose).toHaveBeenCalledTimes(1);
+    });
   });
 
   // Guideline 4.8: 第三者ログインを出す導線には、同等の選択肢（Sign in with Apple）を
@@ -117,14 +183,14 @@ describe('LoginPromptModal', () => {
 
     it('Apple ボタンタップで signInWithApple が呼ばれ、成功時に onLoginSuccess が呼ばれる', async () => {
       setOS('ios');
-      mockSignInWithApple.mockResolvedValue({ success: true });
+      mockSignInWithApple.mockResolvedValue({ success: true, user: USER });
 
       const { getByTestId } = render(<LoginPromptModal {...defaultProps} />);
       fireEvent.press(getByTestId('modal-apple-login-button'));
 
       await waitFor(() => {
         expect(mockSignInWithApple).toHaveBeenCalled();
-        expect(defaultProps.onLoginSuccess).toHaveBeenCalled();
+        expect(defaultProps.onLoginSuccess).toHaveBeenCalledWith(USER);
       });
     });
 
