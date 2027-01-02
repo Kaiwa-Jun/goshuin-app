@@ -61,6 +61,7 @@ Supabase は、使われない無料プロジェクトを停止する。公式�
 | ------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `… が無い（environment「db-backup」の secrets を確かめる）`  | 鍵が消えている。[db-backup-setup.md](db-backup-setup.md) のコマンドをもう一度流す                                                                                                                  |
 | `password authentication failed`・`Tenant or user not found` | ロールのパスワードかつなぎ先が違う。同じコマンドをもう一度流す                                                                                                                                     |
+| `公開鍵で暗号化できない`                                     | GitHub に入れる age の版（`scripts/db-backup/install-age.sh`）が鍵の形より古いか、`AGE_RECIPIENT` が壊れている。データは書き出していない。鍵は作り直さない                                         |
 | `connection … timed out`・`project is paused`                | Supabase が止まっているか障害。Dashboard を開く                                                                                                                                                    |
 | `permission denied for …`                                    | 読む権限の無い表が増えた。同じコマンドをもう一度流す                                                                                                                                               |
 | `イメージ）を取れない`                                       | 道具の置き場所（ghcr.io）の一時的な不調。少し待って流し直す                                                                                                                                        |
@@ -81,7 +82,7 @@ Supabase は、使われない無料プロジェクトを停止する。公式�
 
 > ⚠ 新しいプロジェクトは URL が変わる。アプリは URL をビルドのときに埋め込んでいるので、**新しい版を審査に出して更新してもらうまで、利用者は使えない**。プロジェクトが残っているなら、まず「Resume」や、Pro なら Dashboard の自動バックアップからの復元を先に試す。
 
-始める前に: オーナーの了承・バックアップの秘密鍵（オーナーの Mac の `~/.config/goshuin/db-backup-age-key.txt` か、パスワード管理アプリ）・`docker`・`age`（`brew install age`）。
+始める前に: オーナーの了承・バックアップの秘密鍵（オーナーの Mac の `~/.config/goshuin/db-backup-age-key.txt` か、パスワード管理アプリ）・`docker`・**`age` の 1.3 以上**（`brew install age`。入っていれば `age --version` で確かめ、古ければ `brew upgrade age`）。鍵が新しい形（`age1pq1…`）なので、1.2 以前では開けない。暗号化しているのは 1.4.0（`scripts/db-backup/install-age.sh`）。
 
 1. **ファイルを取る**: Cloudflare → R2 → `goshuin-db-backup` → 戻したい日のファイル → Download
 2. **新しいプロジェクトを作る**: Supabase の Dashboard → New project。リージョンは東京（ap-northeast-1）。DB のパスワードは作った人だけが控える
@@ -113,7 +114,7 @@ Supabase は、使われない無料プロジェクトを停止する。公式�
 ## 5. 復元の練習
 
 ```bash
-brew install age   # 初回だけ
+brew install age   # 初回だけ。1.3 以上が要る
 scripts/db-backup/drill.sh
 ```
 
